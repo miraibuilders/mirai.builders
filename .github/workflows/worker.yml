@@ -2,10 +2,10 @@ name: Lead Bot Worker
 
 on:
   schedule:
-    - cron: '0 */6 * * *'      # Discovery every 6 hours
-    - cron: '0 * * * *'         # Enrichment & scoring every hour
-    - cron: '*/30 * * * *'      # Queue every 30 minutes
-    - cron: '0 2 * * *'         # Retention daily at 2 AM UTC
+    - cron: '0 */6 * * *'
+    - cron: '0 * * * *'
+    - cron: '*/30 * * * *'
+    - cron: '0 2 * * *'
   workflow_dispatch:
 
 jobs:
@@ -40,8 +40,7 @@ jobs:
       NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -52,13 +51,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Debug: Check DATABASE_URL
+      - name: Check DATABASE_URL
         run: |
-          echo "=== DATABASE_URL Debug ==="
-          echo "DATABASE_URL is set: $([ -n \"\$DATABASE_URL\" ] && echo 'YES' || echo 'NO')"
-          echo "DATABASE_URL length: ${#DATABASE_URL}"
-          echo "DATABASE_URL starts with: ${DATABASE_URL:0:40}..."
-          echo "DATABASE_URL ends with: ...${DATABASE_URL: -40}"
+          if [ -z "${DATABASE_URL}" ]; then
+            echo "ERROR: DATABASE_URL is not set"
+            exit 1
+          fi
+          echo "DATABASE_URL is set"
 
       - name: Run database migration
         run: npx drizzle-kit migrate
