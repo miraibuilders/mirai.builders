@@ -7,20 +7,6 @@
   "installCommand": "npm install",
   "outputDirectory": ".next",
   "regions": ["hnd1"],
-  "crons": [
-    {
-      "path": "/api/cron/retention",
-      "schedule": "0 2 * * *"
-    },
-    {
-      "path": "/api/cron/sitecheck",
-      "schedule": "0 */6 * * *"
-    },
-    {
-      "path": "/api/cron/terms-snapshot",
-      "schedule": "0 3 * * 0"
-    }
-  ],
   "headers": [
     {
       "source": "/(.*)",
