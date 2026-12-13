@@ -8,37 +8,36 @@ on:
     - cron: '0 2 * * *'         # Retention daily at 2 AM UTC
   workflow_dispatch:
 
-env:
-  DATABASE_URL: ${{ secrets.DATABASE_URL }}
-  BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-  BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
-  APP_URL: ${{ secrets.APP_URL }}
-  NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
-  NODE_ENV: production
-  EMAIL_TRANSPORT: ${{ secrets.EMAIL_TRANSPORT }}
-  LEADBOT_ALLOW_LIVE_SEND: ${{ secrets.LEADBOT_ALLOW_LIVE_SEND }}
-  LEADBOT_ENABLED: ${{ secrets.LEADBOT_ENABLED }}
-  LEADBOT_FIXTURE_MODE: ${{ secrets.LEADBOT_FIXTURE_MODE }}
-  LEADBOT_USER_AGENT: ${{ secrets.LEADBOT_USER_AGENT }}
-  NTA_APP_ID: ${{ secrets.NTA_APP_ID }}
-  GBIZINFO_API_TOKEN: ${{ secrets.GBIZINFO_API_TOKEN }}
-  BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
-  UNSUB_HMAC_SECRET: ${{ secrets.UNSUB_HMAC_SECRET }}
-  DNC_HASH_PEPPER: ${{ secrets.DNC_HASH_PEPPER }}
-  SMTP_URL: ${{ secrets.SMTP_URL }}
-  IMAP_URL: ${{ secrets.IMAP_URL }}
-  CONTACT_TO: ${{ secrets.CONTACT_TO }}
-  CONTACT_FROM: ${{ secrets.CONTACT_FROM }}
-  CONTACT_PRIVACY: ${{ secrets.CONTACT_PRIVACY }}
-  SECURITY_CSP: ${{ secrets.SECURITY_CSP }}
-  PG_BOSS_CONNECTION_STRING: ${{ secrets.PG_BOSS_CONNECTION_STRING }}
-  NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
-  NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
-
 jobs:
   worker:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      BETTER_AUTH_URL: ${{ secrets.BETTER_AUTH_URL }}
+      APP_URL: ${{ secrets.APP_URL }}
+      NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+      NODE_ENV: production
+      EMAIL_TRANSPORT: ${{ secrets.EMAIL_TRANSPORT }}
+      LEADBOT_ALLOW_LIVE_SEND: ${{ secrets.LEADBOT_ALLOW_LIVE_SEND }}
+      LEADBOT_ENABLED: ${{ secrets.LEADBOT_ENABLED }}
+      LEADBOT_FIXTURE_MODE: ${{ secrets.LEADBOT_FIXTURE_MODE }}
+      LEADBOT_USER_AGENT: ${{ secrets.LEADBOT_USER_AGENT }}
+      NTA_APP_ID: ${{ secrets.NTA_APP_ID }}
+      GBIZINFO_API_TOKEN: ${{ secrets.GBIZINFO_API_TOKEN }}
+      BRAVE_SEARCH_API_KEY: ${{ secrets.BRAVE_SEARCH_API_KEY }}
+      UNSUB_HMAC_SECRET: ${{ secrets.UNSUB_HMAC_SECRET }}
+      DNC_HASH_PEPPER: ${{ secrets.DNC_HASH_PEPPER }}
+      SMTP_URL: ${{ secrets.SMTP_URL }}
+      IMAP_URL: ${{ secrets.IMAP_URL }}
+      CONTACT_TO: ${{ secrets.CONTACT_TO }}
+      CONTACT_FROM: ${{ secrets.CONTACT_FROM }}
+      CONTACT_PRIVACY: ${{ secrets.CONTACT_PRIVACY }}
+      SECURITY_CSP: ${{ secrets.SECURITY_CSP }}
+      PG_BOSS_CONNECTION_STRING: ${{ secrets.PG_BOSS_CONNECTION_STRING }}
+      NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
+      NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -52,18 +51,16 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify environment variables
+      - name: Verify DATABASE_URL is set
         run: |
-          echo "DATABASE_URL set: $([ -n \"$DATABASE_URL\" ] && echo yes || echo no)"
-          echo "BETTER_AUTH_SECRET set: $([ -n \"$BETTER_AUTH_SECRET\" ] && echo yes || echo no)"
-          echo "SMTP_URL set: $([ -n \"$SMTP_URL\" ] && echo yes || echo no)"
+          if [ -z "$DATABASE_URL" ]; then
+            echo "ERROR: DATABASE_URL is not set!"
+            exit 1
+          fi
+          echo "DATABASE_URL is set (length: ${#DATABASE_URL})"
 
       - name: Run database migration
         run: npx drizzle-kit migrate
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
       - name: Run Lead Bot worker
         run: npx tsx worker/index.ts
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
