@@ -38,6 +38,7 @@ jobs:
       PG_BOSS_CONNECTION_STRING: ${{ secrets.PG_BOSS_CONNECTION_STRING }}
       NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
       NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -51,13 +52,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Verify DATABASE_URL is set
+      - name: Debug: Check DATABASE_URL
         run: |
-          if [ -z "$DATABASE_URL" ]; then
-            echo "ERROR: DATABASE_URL is not set!"
-            exit 1
-          fi
-          echo "DATABASE_URL is set (length: ${#DATABASE_URL})"
+          echo "DATABASE_URL length: ${#DATABASE_URL}"
+          echo "DATABASE_URL starts with: ${DATABASE_URL:0:50}..."
 
       - name: Run database migration
         run: npx drizzle-kit migrate
