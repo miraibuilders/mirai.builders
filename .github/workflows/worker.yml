@@ -38,6 +38,7 @@ jobs:
       PG_BOSS_CONNECTION_STRING: ${{ secrets.PG_BOSS_CONNECTION_STRING }}
       NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ secrets.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
       NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
+      WORKER_ONESHOT: '1'
 
     steps:
       - name: Checkout repository
@@ -68,5 +69,18 @@ jobs:
       - name: Seed initial data
         run: npx tsx scripts/init-db.js
 
+      - name: Select worker task
+        id: select
+        run: |
+          case "${{ github.event.schedule }}" in
+            "0 */6 * * *") echo "task=discover" >> "$GITHUB_OUTPUT" ;;
+            "0 * * * *")   echo "task=score"    >> "$GITHUB_OUTPUT" ;;
+            "*/30 * * * *") echo "task=queue"   >> "$GITHUB_OUTPUT" ;;
+            "0 2 * * *")   echo "task=retention" >> "$GITHUB_OUTPUT" ;;
+            *)             echo "task=all"      >> "$GITHUB_OUTPUT" ;;
+          esac
+
       - name: Run Lead Bot worker
+        env:
+          WORKER_TASK: ${{ steps.select.outputs.task }}
         run: npx tsx worker/index.ts

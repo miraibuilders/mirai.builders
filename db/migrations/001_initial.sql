@@ -611,15 +611,15 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER IF NOT EXISTS lb_audit_log_append_only
+CREATE OR REPLACE TRIGGER lb_audit_log_append_only
   BEFORE UPDATE OR DELETE ON lb_audit_log
   FOR EACH ROW EXECUTE FUNCTION reject_update_delete();
 
-CREATE TRIGGER IF NOT EXISTS lb_message_events_append_only
+CREATE OR REPLACE TRIGGER lb_message_events_append_only
   BEFORE UPDATE OR DELETE ON lb_message_events
   FOR EACH ROW EXECUTE FUNCTION reject_update_delete();
 
-CREATE TRIGGER IF NOT EXISTS lb_gate_decisions_append_only
+CREATE OR REPLACE TRIGGER lb_gate_decisions_append_only
   BEFORE UPDATE OR DELETE ON lb_gate_decisions
   FOR EACH ROW EXECUTE FUNCTION reject_update_delete();
 
@@ -637,7 +637,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER IF NOT EXISTS lb_consent_records_guard
+CREATE OR REPLACE TRIGGER lb_consent_records_guard
   BEFORE UPDATE ON lb_consent_records
   FOR EACH ROW EXECUTE FUNCTION consent_record_guard();
 
@@ -682,7 +682,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER IF NOT EXISTS lb_messages_send_guard
+CREATE OR REPLACE TRIGGER lb_messages_send_guard
   BEFORE UPDATE ON lb_messages
   FOR EACH ROW EXECUTE FUNCTION send_guard();
 
@@ -694,9 +694,9 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-CREATE TRIGGER IF NOT EXISTS lb_country_profiles_updated_at BEFORE UPDATE ON lb_country_profiles FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER IF NOT EXISTS lb_sources_updated_at BEFORE UPDATE ON lb_sources FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER IF NOT EXISTS lb_app_settings_updated_at BEFORE UPDATE ON lb_app_settings FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE OR REPLACE TRIGGER lb_country_profiles_updated_at BEFORE UPDATE ON lb_country_profiles FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE OR REPLACE TRIGGER lb_sources_updated_at BEFORE UPDATE ON lb_sources FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+CREATE OR REPLACE TRIGGER lb_app_settings_updated_at BEFORE UPDATE ON lb_app_settings FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
 
 -- lb_admin_ip_allowlist — IP addresses allowed to access admin routes
 CREATE TABLE IF NOT EXISTS lb_admin_ip_allowlist (
