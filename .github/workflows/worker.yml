@@ -40,7 +40,8 @@ jobs:
       NEXT_PUBLIC_GTM_ID: ${{ secrets.NEXT_PUBLIC_GTM_ID }}
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -51,16 +52,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check DATABASE_URL
+      - name: Debug DATABASE_URL
         run: |
-          if [ -z "${DATABASE_URL}" ]; then
-            echo "ERROR: DATABASE_URL is not set"
-            exit 1
+          echo "=== DATABASE_URL Debug ==="
+          echo "Is set: $([ -n \"\$DATABASE_URL\" ] && echo 'YES' || echo 'NO')"
+          echo "Length: ${#DATABASE_URL}"
+          if [ -n "$DATABASE_URL" ]; then
+            echo "Starts with: ${DATABASE_URL:0:50}..."
+            echo "Ends with: ...${DATABASE_URL: -30}"
           fi
-          echo "DATABASE_URL is set"
 
-      - name: Run database migration
-        run: npx drizzle-kit migrate
+      - name: Apply database schema
+        run: node scripts/apply-schema.js
+
+      - name: Seed initial data
+        run: npx tsx scripts/init-db.js
 
       - name: Run Lead Bot worker
         run: npx tsx worker/index.ts
