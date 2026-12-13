@@ -2,18 +2,11 @@ name: Lead Bot Worker
 
 on:
   schedule:
-    # Discovery: every 6 hours
-    - cron: '0 */6 * * *'
-    # Enrichment: every hour
-    - cron: '0 * * * *'
-    # Scoring: every hour
-    - cron: '0 * * * *'
-    # Queue: every 30 minutes
-    - cron: '*/30 * * * *'
-    # Retention: daily at 2 AM
-    - cron: '0 2 * * *'
-    # Manual trigger
-    workflow_dispatch:
+    - cron: '0 */6 * * *'      # Discovery every 6 hours
+    - cron: '0 * * * *'         # Enrichment & scoring every hour
+    - cron: '*/30 * * * *'      # Queue every 30 minutes
+    - cron: '0 2 * * *'         # Retention daily at 2 AM UTC
+  workflow_dispatch:
 
 env:
   DATABASE_URL: ${{ secrets.DATABASE_URL }}
