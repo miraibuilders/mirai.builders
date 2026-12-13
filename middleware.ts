@@ -39,6 +39,7 @@ const PUBLIC_PATH_PREFIXES = [
 const ASSET_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.css', '.js', '.woff', '.woff2'];
 
 // Route redirect map: old path prefix → new path prefix (fixes missing /admin/ prefix inconsistencies)
+// Order matters: more specific routes should come first
 const ROUTE_REDIRECTS: Record<string, string> = {
   '/leads': '/admin/leads',
   '/cms': '/admin/cms',
@@ -76,7 +77,9 @@ export async function middleware(request: NextRequest) {
   }
 
   // Redirect common missing /admin/ prefix routes
-  for (const [from, to] of Object.entries(ROUTE_REDIRECTS)) {
+  // Sort by length descending so longer paths match first
+  const sortedRoutes = Object.entries(ROUTE_REDIRECTS).sort((a, b) => b[0].length - a[0].length);
+  for (const [from, to] of sortedRoutes) {
     if (pathname === from || pathname.startsWith(from + '/')) {
       const newPath = pathname.replace(from, to);
       const url = request.nextUrl.clone();
