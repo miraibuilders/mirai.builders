@@ -10,7 +10,6 @@ const ADMIN_PATH_PREFIXES = [
 
 // Public routes always accessible
 const PUBLIC_PATH_PREFIXES = [
-  '/',
   '/about',
   '/services',
   '/work',
@@ -64,9 +63,13 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  // Allow public routes
+  // Allow public routes (exact path or path-segment boundary — never a bare-prefix match)
   if (
-    PUBLIC_PATH_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/') || pathname.startsWith(p))
+    pathname === '/' ||
+    PUBLIC_PATH_PREFIXES.some((p) => {
+      const base = p.endsWith('/') ? p.slice(0, -1) : p;
+      return pathname === base || pathname.startsWith(base + '/');
+    })
   ) {
     return NextResponse.next();
   }
@@ -97,14 +100,27 @@ export async function middleware(request: NextRequest) {
   const isAdminRoute = ADMIN_PATH_PREFIXES.some((p) => pathname.startsWith(p));
 
   if (isAdminRoute) {
-    // In development, allow access. In production, check IP allowlist via API route.
+    // In development, allow access.
     if (process.env.NODE_ENV === 'development') {
       const response = NextResponse.next();
       response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');
       return response;
     }
 
-    // In production, check IP allowlist
+    // In production, enforce an optional IP allowlist (comma-separated ADMIN_ALLOWED_IPS).
+    // If unset, fall back to no-store + restriction header (no lockout).
+    const allowedIps = (process.env.ADMIN_ALLOWED_IPS || '')
+      .split(',')
+      .map((ip) => ip.trim())
+      .filter(Boolean);
+
+    if (allowedIps.length > 0 && !allowedIps.includes(clientIp)) {
+      return new NextResponse('Not Found', {
+        status: 404,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    }
+
     const response = NextResponse.next();
     response.headers.set('X-Admin-Restricted', 'true');
     response.headers.set('Cache-Control', 'no-store, no-cache, must-revalidate, private');

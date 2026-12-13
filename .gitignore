@@ -8,3 +8,6 @@ coverage/
 .aistudio/
 pg.log
 .pgdata/
+
+# TS build artifacts
+*.tsbuildinfo

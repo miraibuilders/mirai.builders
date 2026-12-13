@@ -6,8 +6,7 @@ This file tracks the current status and remaining items for the Lead Bot system.
 
 ### Database
 - [x] Neon PostgreSQL provisioned (Singapore region: ap-southeast-1)
-- [x] DATABASE_URL configured in Vercel and GitHub Actions secrets
-- [x] `DATABASE_URL=postgresql://neondb_owner:npg_eXmvJtDc86iE@ep-aged-fire-binkbjgr-pooler.c-5.ap-southeast-1.aws.neon.tech/neondb?channel_binding=require&sslmode=require`
+- [x] DATABASE_URL configured in Vercel and GitHub Actions secrets (value intentionally not stored here)
 
 ### Frontend (Vercel)
 - [x] Vercel project connected to GitHub repo
@@ -27,7 +26,7 @@ This file tracks the current status and remaining items for the Lead Bot system.
 - [ ] Worker run manually to initialize database (run from Actions tab)
 
 ### Email (Gmail SMTP)
-- [x] Gmail App Password: `yrnw kzpv dhub lnlm` (miraibuildersjp@gmail.com)
+- [x] Gmail App Password rotated and stored only in secret managers (not committed)
 - [x] SMTP_URL configured in Vercel and GitHub Secrets
 - [x] IMAP_URL configured
 - [x] CONTACT_TO: `contact@mirai.builders`

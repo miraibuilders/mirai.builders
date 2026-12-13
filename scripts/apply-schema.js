@@ -15,7 +15,6 @@ const sql = readFileSync('db/migrations/001_initial.sql', 'utf8');
 async function main() {
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
   });
 
   try {

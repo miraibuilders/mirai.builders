@@ -14,7 +14,7 @@ export const auth = betterAuth({
         type: 'string',
         required: false,
         defaultValue: 'viewer',
-        input: true,
+        input: false,
       },
     },
   },
