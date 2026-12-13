@@ -43,7 +43,7 @@
     "typescript": "5.9.3",
     "@tailwindcss/postcss": "^4.1.11",
     "zod": "^4.6.7"
-  },,
+  },
   "devDependencies": {
     "@tailwindcss/typography": "^0.5.19",
     "@types/node": "^20",
