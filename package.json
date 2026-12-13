@@ -41,10 +41,10 @@
     "three": "^0.187.0",
     "tsx": "^4.19.0",
     "typescript": "5.9.3",
+    "@tailwindcss/postcss": "^4.1.11",
     "zod": "^4.6.7"
-  },
+  },,
   "devDependencies": {
-    "@tailwindcss/postcss": "4.1.11",
     "@tailwindcss/typography": "^0.5.19",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
