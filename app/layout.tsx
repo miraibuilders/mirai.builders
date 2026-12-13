@@ -6,6 +6,7 @@ import { CommandPalette } from '@/components/chrome/CommandPalette';
 import { HorizonScrollRail } from '@/components/brand/HorizonScrollRail';
 import { AdminStoreProvider } from '@/components/admin/AdminStoreProvider';
 import { LeadBotStoreProvider } from '@/components/leadbot/LeadBotStoreProvider';
+import { Analytics } from '@vercel/analytics/next';
 import { baseMetadata } from '@/lib/config/seo';
 import { SEOHead } from '@/components/seo/SEOHead';
 
@@ -38,6 +39,7 @@ export default function RootLayout({
             </LeadBotStoreProvider>
           </AdminStoreProvider>
         </LocaleProvider>
+        <Analytics />
       </body>
     </html>
   );
