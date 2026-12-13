@@ -31,6 +31,34 @@ const nextConfig: NextConfig = {
     }
     return config;
   },
+  redirects: async () => {
+    return [
+      // Leads routes
+      { source: '/leads', destination: '/admin/leads', permanent: false },
+      { source: '/leads/:path*', destination: '/admin/leads/:path*', permanent: false },
+      // CMS routes
+      { source: '/cms', destination: '/admin/cms', permanent: false },
+      { source: '/cms/:path*', destination: '/admin/cms/:path*', permanent: false },
+      // Documents routes
+      { source: '/documents', destination: '/admin/documents', permanent: false },
+      { source: '/documents/:path*', destination: '/admin/documents/:path*', permanent: false },
+      // Contact requests routes
+      { source: '/contact-requests', destination: '/admin/contact-requests', permanent: false },
+      { source: '/contact-requests/:path*', destination: '/admin/contact-requests/:path*', permanent: false },
+      // Templates routes
+      { source: '/templates', destination: '/admin/templates', permanent: false },
+      { source: '/templates/:path*', destination: '/admin/templates/:path*', permanent: false },
+      // Settings routes
+      { source: '/settings', destination: '/admin/settings', permanent: false },
+      { source: '/settings/:path*', destination: '/admin/settings/:path*', permanent: false },
+      // UI Kit routes
+      { source: '/ui-kit', destination: '/admin/ui-kit', permanent: false },
+      { source: '/ui-kit/:path*', destination: '/admin/ui-kit/:path*', permanent: false },
+      // Lead Bot routes
+      { source: '/leadbot', destination: '/admin/leadbot', permanent: false },
+      { source: '/leadbot/:path*', destination: '/admin/leadbot/:path*', permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;
