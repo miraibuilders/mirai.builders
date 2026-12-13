@@ -5,6 +5,7 @@ on:
     - cron: '0 */6 * * *'
     - cron: '0 * * * *'
     - cron: '*/30 * * * *'
+    - cron: '*/15 * * * *'
     - cron: '0 2 * * *'
   workflow_dispatch:
 
@@ -66,7 +67,8 @@ jobs:
             "0 */6 * * *") echo "task=discover" >> "$GITHUB_OUTPUT" ;;
             "0 * * * *")   echo "task=score"    >> "$GITHUB_OUTPUT" ;;
             "*/30 * * * *") echo "task=queue"   >> "$GITHUB_OUTPUT" ;;
-            "0 2 * * *")   echo "task=retention" >> "$GITHUB_OUTPUT" ;;
+            "*/15 * * * *") echo "task=send"    >> "$GITHUB_OUTPUT" ;;
+            "0 2 * * *") echo "task=retention" >> "$GITHUB_OUTPUT" ;;
             *)             echo "task=all"      >> "$GITHUB_OUTPUT" ;;
           esac
 

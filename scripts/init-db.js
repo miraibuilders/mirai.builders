@@ -20,6 +20,9 @@ import {
   lbSenderIdentities,
   lbScoringConfigs,
   lbAppSettings,
+  lbTemplates,
+  lbSequences,
+  lbSequenceSteps,
 } from '../db/schema/leadbot';
 import { eq, and, sql } from 'drizzle-orm';
 
@@ -318,6 +321,101 @@ async function main() {
     status: 'draft',
   }).onConflictDoNothing();
   console.log('✓ Sender identity placeholder created (incomplete — needs legal name, postal address, SPF/DKIM/DMARC)');
+
+  // ============================================================================
+  // 4b. Draft template + sequence (activate after legal review)
+  // ============================================================================
+  console.log('🧩 Creating draft template + sequence...');
+  const senderRow = (
+    await db.select().from(lbSenderIdentities).where(eq(lbSenderIdentities.countryCode, JAPAN)).limit(1)
+  )[0];
+
+  const existingTemplate = (
+    await db
+      .select()
+      .from(lbTemplates)
+      .where(and(eq(lbTemplates.countryCode, JAPAN), eq(lbTemplates.name, 'jp_default_initial')))
+      .limit(1)
+  )[0];
+
+  let templateId = existingTemplate?.id;
+  if (!existingTemplate) {
+    const [template] = await db
+      .insert(lbTemplates)
+      .values({
+        countryCode: JAPAN,
+        language: 'ja',
+        name: 'jp_default_initial',
+        channel: 'email',
+        subject: '{{business.name}} 御中',
+        bodyText:
+          '{{business.name}} 御中\n\n{{observation.sentence}}\n\n' +
+          '本メールは公開情報をもとに、事業者様向けに一度だけお送りしています。\n' +
+          'ご不要の場合は {{optout_url}} から配信停止をご依頼ください。\n\n' +
+          '{{sender.name}}\n{{sender.email}}',
+        requiredTokens: ['{{business.name}}', '{{observation.sentence}}', '{{optout_url}}', '{{sender.name}}', '{{sender.email}}'],
+        version: 1,
+        status: 'draft',
+        contentHash: 'seed-jp-default-initial-v1',
+      })
+      .returning();
+    templateId = template.id;
+  }
+
+  if (senderRow) {
+    const existingSequence = (
+      await db
+        .select()
+        .from(lbSequences)
+        .where(and(eq(lbSequences.countryCode, JAPAN), eq(lbSequences.name, 'jp_default_sequence')))
+        .limit(1)
+    )[0];
+
+    let sequenceId = existingSequence?.id;
+    if (!existingSequence) {
+      const [sequence] = await db
+        .insert(lbSequences)
+        .values({
+          countryCode: JAPAN,
+          name: 'jp_default_sequence',
+          status: 'draft',
+          senderIdentityId: senderRow.id,
+          targeting: {},
+          allowedBases: ['published_business_address'],
+          sendWindow: {},
+          dailyCap: 30,
+          perDomainDailyCap: 1,
+          maxTouches90d: 3,
+          stopOnReply: true,
+          tracking: {},
+          autoSend: false,
+          autoSendScope: 'followups_only',
+          policyVersion: 1,
+          createdBy: 'system',
+        })
+        .returning();
+      sequenceId = sequence.id;
+    }
+
+    const existingStep = (
+      await db
+        .select()
+        .from(lbSequenceSteps)
+        .where(and(eq(lbSequenceSteps.sequenceId, sequenceId), eq(lbSequenceSteps.stepIndex, 1)))
+        .limit(1)
+    )[0];
+
+    if (!existingStep) {
+      await db.insert(lbSequenceSteps).values({
+        sequenceId,
+        stepIndex: 1,
+        channel: 'email',
+        delayBusinessDays: 0,
+        templateId,
+      });
+    }
+  }
+  console.log('✓ Draft template + sequence created (activate after legal review)');
 
   // ============================================================================
   // 5. Default Scoring Config (JP)

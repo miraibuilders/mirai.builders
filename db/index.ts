@@ -1,10 +1,13 @@
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import * as schema from './schema/leadbot';
+import * as leadbotSchema from './schema/leadbot';
+import * as authSchema from './schema/auth';
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
 });
+
+export const schema = { ...leadbotSchema, ...authSchema };
 
 export const db = drizzle(pool, { schema });
 export { pool };

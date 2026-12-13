@@ -3,8 +3,13 @@ import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { lbDncEntries } from '@/db/schema/leadbot';
 import { eq, and, or, ilike, isNull } from 'drizzle-orm';
+import { requireStaff, requireAdmin } from '@/lib/leadbot/guard';
+import { writeAudit } from '@/lib/leadbot/audit';
 
 export async function GET(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const country = searchParams.get('country') || 'JP';
@@ -49,12 +54,22 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const guard = await requireAdmin(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
     if (!id) return NextResponse.json({ error: 'Missing id' }, { status: 400 });
 
     await db.delete(lbDncEntries).where(eq(lbDncEntries.id, id));
+    await writeAudit({
+      actorType: 'user',
+      actorId: guard.user.id,
+      action: 'dnc.delete',
+      entityType: 'dnc_entry',
+      entityId: id,
+    });
     return NextResponse.json({ success: true });
   } catch (err) {
     console.error(err);

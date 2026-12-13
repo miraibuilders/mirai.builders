@@ -14,6 +14,8 @@
     "db:studio": "drizzle-kit studio",
     "worker": "tsx worker/index.ts",
     "leadbot:doctor": "node scripts/doctor.js",
+    "auth:seed": "tsx scripts/seed-auth.ts",
+    "test": "node --import tsx --test lib/leadbot/*.test.ts",
     "vercel-postbuild": "tsx scripts/init-db.js"
   },
   "dependencies": {

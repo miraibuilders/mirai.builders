@@ -3,8 +3,13 @@ import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { lbAdminIpAllowlist } from '@/db/schema/leadbot';
 import { eq, desc, ilike, or } from 'drizzle-orm';
+import { requireAdmin } from '@/lib/leadbot/guard';
+import { writeAudit } from '@/lib/leadbot/audit';
 
 export async function GET(req: Request) {
+  const guard = await requireAdmin(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const q = searchParams.get('q');
@@ -27,18 +32,30 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const guard = await requireAdmin(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const body = await req.json();
-    const { ipAddress, label, addedBy, expiresAt } = body;
+    const { ipAddress, label, expiresAt } = body;
 
     if (!ipAddress) return NextResponse.json({ error: 'ipAddress required' }, { status: 400 });
 
     const [entry] = await db.insert(lbAdminIpAllowlist).values({
       ipAddress,
       label,
-      addedBy,
+      addedBy: guard.user.email,
       expiresAt: expiresAt ? new Date(expiresAt) : null,
     }).returning();
+
+    await writeAudit({
+      actorType: 'user',
+      actorId: guard.user.id,
+      action: 'admin_ip.create',
+      entityType: 'admin_ip',
+      entityId: entry.id,
+      after: { ipAddress, label },
+    });
 
     return NextResponse.json(entry, { status: 201 });
   } catch (err) {
@@ -48,6 +65,9 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const guard = await requireAdmin(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
@@ -75,6 +95,9 @@ export async function PATCH(req: Request) {
 }
 
 export async function DELETE(req: Request) {
+  const guard = await requireAdmin(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');

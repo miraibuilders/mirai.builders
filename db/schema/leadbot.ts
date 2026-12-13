@@ -412,7 +412,9 @@ export const lbProspectScores = pgTable('lb_prospect_scores', {
   inputsHash: text('inputs_hash').notNull(),
   isCurrent: boolean('is_current').notNull().default(true),
 }, (table) => ({
-  currentUnique: uniqueIndex('prospect_scores_current_unique').on(table.prospectId),
+  currentUnique: uniqueIndex('prospect_scores_current_unique')
+    .on(table.prospectId)
+    .where(sql`is_current`),
 }));
 
 // lb_review_decisions
@@ -682,6 +684,24 @@ export const lbAdminIpAllowlist = pgTable('lb_admin_ip_allowlist', {
   expiresAt: timestamp('expires_at', { withTimezone: true }),
   active: boolean('active').notNull().default(true),
 });
+
+// lb_public_tokens
+export const lbPublicTokens = pgTable('lb_public_tokens', {
+  id: uuid('id').primaryKey().default(sql`gen_random_uuid()`),
+  token: text('token').notNull().unique(),
+  kind: text('kind').notNull(),
+  countryCode: char('country_code', { length: 2 }),
+  prospectId: uuid('prospect_id').references(() => lbProspects.id),
+  contactId: uuid('contact_id').references(() => lbProspectContacts.id),
+  emailNorm: text('email_norm'),
+  businessName: text('business_name'),
+  maskedEmail: text('masked_email'),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  kindIdx: index('public_tokens_kind_idx').on(table.kind, table.emailNorm),
+}));
 
 // lb_api_rate_limit
 export const lbApiRateLimit = pgTable('lb_api_rate_limit', {

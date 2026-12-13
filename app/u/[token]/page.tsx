@@ -1,12 +1,17 @@
 'use client';
 
-import React, { use, useState } from 'react';
+import React, { use, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AlertCircle, CheckCircle2, MailX } from 'lucide-react';
 import { Banner, Button } from '@/components/admin/ui';
 import { PublicFrame } from '@/components/leadbot/PublicFrame';
-import { useLeadBotStore } from '@/components/leadbot/LeadBotStoreProvider';
 import { useLocale } from '@/components/providers/LocaleProvider';
+
+interface TokenInfo {
+  businessName: string | null;
+  maskedEmail: string | null;
+  used: boolean;
+}
 
 export default function UnsubscribePage({
   params,
@@ -15,15 +20,66 @@ export default function UnsubscribePage({
 }) {
   const { token } = use(params);
   const { locale } = useLocale();
-  const { state, processPublicUnsubscribe } = useLeadBotStore();
+  const [info, setInfo] = useState<TokenInfo | null>(null);
+  const [loading, setLoading] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const record = state.publicTokens.find(
-    (t) => t.token === token && t.kind === 'unsubscribe'
-  );
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/leadbot/public/unsubscribe?token=${encodeURIComponent(token)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error('invalid');
+        return res.json();
+      })
+      .then((data) => {
+        if (active) setInfo(data);
+      })
+      .catch(() => {
+        if (active) setInfo(null);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token]);
 
-  // Clean 404 / tampered token error without exposing any PII
-  if (!record) {
+  const handleUnsubscribe = async () => {
+    setSubmitting(true);
+    setError('');
+    try {
+      const res = await fetch('/api/leadbot/public/unsubscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      if (!res.ok) throw new Error('failed');
+      setConfirmed(true);
+    } catch {
+      setError(
+        locale === 'ja'
+          ? '配信停止の処理に失敗しました。時間をおいて再度お試しください。'
+          : 'Could not process unsubscribe. Please try again shortly.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <PublicFrame title={locale === 'ja' ? '確認中…' : 'Verifying…'} subtitle="">
+        <Banner tone="info" title="…">
+          <span>Loading</span>
+        </Banner>
+      </PublicFrame>
+    );
+  }
+
+  if (!info) {
     return (
       <PublicFrame
         title={locale === 'ja' ? '無効または期限切れのリンクです' : 'Invalid or expired opt-out token (404)'}
@@ -46,7 +102,7 @@ export default function UnsubscribePage({
     );
   }
 
-  const alreadyDone = confirmed || record.used;
+  const alreadyDone = confirmed || info.used;
 
   return (
     <PublicFrame
@@ -59,9 +115,11 @@ export default function UnsubscribePage({
     >
       <div className="rounded-xl border border-[#DCE6F8] bg-[#F8FAFE] p-4 space-y-1 text-sm">
         <p className="text-xs text-[#5B6B86]">{locale === 'ja' ? '対象法人・宛先' : 'Masked recipient'}</p>
-        <p className="font-semibold text-[#0A1530]">{record.businessName}</p>
-        <p className="font-mono-code text-xs text-[#1F55D6]">{record.maskedEmail}</p>
+        <p className="font-semibold text-[#0A1530]">{info.businessName}</p>
+        <p className="font-mono-code text-xs text-[#1F55D6]">{info.maskedEmail}</p>
       </div>
+
+      {error && <Banner tone="danger">{error}</Banner>}
 
       {alreadyDone ? (
         <Banner tone="success" title={locale === 'ja' ? '配信停止が完了しました' : 'Unsubscribed successfully'}>
@@ -75,22 +133,20 @@ export default function UnsubscribePage({
           </span>
         </Banner>
       ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            processPublicUnsubscribe(token);
-            setConfirmed(true);
-          }}
+        <Button
+          type="button"
+          variant="destructive"
+          className="w-full"
+          disabled={submitting}
+          onClick={handleUnsubscribe}
         >
-          <Button type="submit" variant="destructive" className="w-full">
-            <MailX className="w-4 h-4" aria-hidden="true" />
-            <span>
-              {locale === 'ja'
-                ? 'ワンクリックで配信を停止する'
-                : 'Confirm one-click unsubscribe'}
-            </span>
-          </Button>
-        </form>
+          <MailX className="w-4 h-4" aria-hidden="true" />
+          <span>
+            {locale === 'ja'
+              ? 'ワンクリックで配信を停止する'
+              : 'Confirm one-click unsubscribe'}
+          </span>
+        </Button>
       )}
     </PublicFrame>
   );

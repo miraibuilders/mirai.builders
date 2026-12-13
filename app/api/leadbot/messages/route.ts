@@ -1,10 +1,15 @@
 export const runtime = 'nodejs';
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
-import { lbMessages, lbGateDecisions, lbEnrollments, lbConsentRecords, lbSenderIdentities } from '@/db/schema/leadbot';
+import { lbMessages, lbGateDecisions, lbEnrollments, lbConsentRecords, lbSenderIdentities, lbProspectContacts } from '@/db/schema/leadbot';
 import { eq, desc, and } from 'drizzle-orm';
+import { requireStaff } from '@/lib/leadbot/guard';
+import { writeAudit } from '@/lib/leadbot/audit';
 
 export async function GET(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status');
@@ -26,27 +31,37 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const reqBody = await req.json();
-    const { prospectId, campaignId, contactId, sequenceId, templateId, subject, body, channel, senderIdentityId } = reqBody;
+    const { prospectId, contactId, enrollmentId, stepId, templateId, subject, body, channel, senderIdentityId } = reqBody;
 
-    const [enrollment] = await db.insert(lbEnrollments).values({
-      sequenceId,
-      prospectId,
-      contactId,
-      consentRecordId: crypto.randomUUID(),
-      enrolledBy: 'system',
-    }).returning();
+    if (!prospectId || !contactId || !enrollmentId || !stepId || !senderIdentityId) {
+      return NextResponse.json(
+        { error: 'prospectId, contactId, enrollmentId, stepId and senderIdentityId are required' },
+        { status: 400 }
+      );
+    }
+
+    const contact = await db
+      .select({ valueNorm: lbProspectContacts.valueNorm })
+      .from(lbProspectContacts)
+      .where(eq(lbProspectContacts.id, contactId))
+      .limit(1);
 
     const [message] = await db.insert(lbMessages).values({
-      enrollmentId: enrollment.id,
-      stepId: crypto.randomUUID(),
+      enrollmentId,
+      stepId,
       prospectId,
       contactId,
       channel: channel || 'email',
+      toEmailNorm: contact[0]?.valueNorm ?? null,
       status: 'pending_review',
       approvalMode: 'human',
-      senderIdentityId: senderIdentityId || crypto.randomUUID(),
+      senderIdentityId,
+      templateId: templateId || null,
       subject,
       bodyText: body,
       tokens: {},
@@ -62,6 +77,14 @@ export async function POST(req: Request) {
       reasons: [{ name: 'draft_created', passed: true, detail: 'Message drafted for review' }],
     });
 
+    await writeAudit({
+      actorType: 'user',
+      actorId: guard.user.id,
+      action: 'message.create',
+      entityType: 'message',
+      entityId: message.id,
+    });
+
     return NextResponse.json(message, { status: 201 });
   } catch (err) {
     console.error(err);
@@ -70,6 +93,9 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
@@ -79,7 +105,7 @@ export async function PATCH(req: Request) {
 
     if (action === 'approve') {
       const [updated] = await db.update(lbMessages)
-        .set({ status: 'approved', approvalMode: 'human', approvedBy: 'admin', approvedAt: new Date() })
+        .set({ status: 'approved', approvalMode: 'human', approvedBy: guard.user.email, approvedAt: new Date() })
         .where(eq(lbMessages.id, id))
         .returning();
 
@@ -87,7 +113,15 @@ export async function PATCH(req: Request) {
         stage: 'approve',
         messageId: id,
         allowed: true,
-        reasons: [{ name: 'human_approval', passed: true, detail: 'Approved by admin' }],
+        reasons: [{ name: 'human_approval', passed: true, detail: `Approved by ${guard.user.email}` }],
+      });
+
+      await writeAudit({
+        actorType: 'user',
+        actorId: guard.user.id,
+        action: 'message.approve',
+        entityType: 'message',
+        entityId: id,
       });
 
       return NextResponse.json(updated);

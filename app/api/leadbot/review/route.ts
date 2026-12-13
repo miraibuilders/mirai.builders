@@ -3,8 +3,13 @@ import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { lbProspects, lbReviewDecisions, lbProspectScores } from '@/db/schema/leadbot';
 import { eq, desc, and } from 'drizzle-orm';
+import { requireStaff } from '@/lib/leadbot/guard';
+import { writeAudit } from '@/lib/leadbot/audit';
 
 export async function GET(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const country = searchParams.get('country') || 'JP';
@@ -28,9 +33,12 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const body = await req.json();
-    const { prospectId, decision, reasonCode, note, snoozeUntil, decidedBy, scoreId } = body;
+    const { prospectId, decision, reasonCode, note, snoozeUntil, scoreId } = body;
 
     const [reviewDecision] = await db.insert(lbReviewDecisions).values({
       prospectId,
@@ -38,7 +46,7 @@ export async function POST(req: Request) {
       reasonCode,
       note,
       snoozeUntil: snoozeUntil ? new Date(snoozeUntil) : null,
-      decidedBy,
+      decidedBy: guard.user.email,
       scoreId,
     } as any).returning();
 
@@ -53,6 +61,15 @@ export async function POST(req: Request) {
     }
 
     await db.update(lbProspects).set(updateData).where(eq(lbProspects.id, prospectId));
+
+    await writeAudit({
+      actorType: 'user',
+      actorId: guard.user.id,
+      action: `review.${decision}`,
+      entityType: 'prospect',
+      entityId: prospectId,
+      after: { decision, reasonCode },
+    });
 
     return NextResponse.json({ reviewDecision, success: true });
   } catch (err) {

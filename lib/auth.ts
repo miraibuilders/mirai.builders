@@ -1,9 +1,14 @@
 import { betterAuth } from 'better-auth';
-import type { AnyPgColumn } from 'drizzle-orm/pg-core';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { db, schema } from '@/db';
 
 export const auth = betterAuth({
   secret: process.env.BETTER_AUTH_SECRET!,
   baseURL: process.env.BETTER_AUTH_URL || 'http://localhost:3000',
+  database: drizzleAdapter(db, {
+    provider: 'pg',
+    schema,
+  }),
   emailAndPassword: {
     enabled: true,
     requireEmailVerification: false,
@@ -30,4 +35,4 @@ export const auth = betterAuth({
   },
 });
 
-export type AuthSession = any;
+export type AuthSession = Awaited<ReturnType<typeof auth.api.getSession>>;

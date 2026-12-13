@@ -2,15 +2,16 @@
 /**
  * MIRAI Lab Lead Bot — Apply Database Schema
  *
- * Executes db/migrations/001_initial.sql directly against Neon via `pg`.
- * Idempotent (all statements use IF NOT EXISTS).
+ * Applies every .sql file in db/migrations (sorted by name) directly via `pg`.
+ * All statements are idempotent (IF NOT EXISTS / CREATE OR REPLACE).
  * Safe to run multiple times.
  */
 
-import { readFileSync } from 'fs';
+import { readFileSync, readdirSync } from 'fs';
+import { join } from 'path';
 import { Pool } from 'pg';
 
-const sql = readFileSync('db/migrations/001_initial.sql', 'utf8');
+const MIGRATIONS_DIR = 'db/migrations';
 
 async function main() {
   const pool = new Pool({
@@ -18,8 +19,17 @@ async function main() {
   });
 
   try {
-    console.log('📋 Applying database schema...');
-    await pool.query(sql);
+    const files = readdirSync(MIGRATIONS_DIR)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+
+    for (const file of files) {
+      const sql = readFileSync(join(MIGRATIONS_DIR, file), 'utf8');
+      console.log(`📋 Applying ${file}...`);
+      await pool.query(sql);
+      console.log(`✓ ${file} applied`);
+    }
+
     console.log('✓ Schema applied successfully');
   } finally {
     await pool.end();

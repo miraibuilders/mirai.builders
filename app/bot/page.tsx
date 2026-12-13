@@ -5,33 +5,40 @@ import Link from 'next/link';
 import { Bot, CheckCircle2, ShieldBan } from 'lucide-react';
 import { Banner, Button, FormField, Input } from '@/components/admin/ui';
 import { PublicFrame } from '@/components/leadbot/PublicFrame';
-import { useLeadBotStore } from '@/components/leadbot/LeadBotStoreProvider';
 import { useLocale } from '@/components/providers/LocaleProvider';
 
 export default function BotPage() {
   const { locale } = useLocale();
-  const { addDncHash } = useLeadBotStore();
 
   const [domain, setDomain] = useState('');
   const [reason, setReason] = useState('Crawler & passive check opt-out');
   const [submittedDomain, setSubmittedDomain] = useState('');
   const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = domain.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
     if (!cleaned || !cleaned.includes('.')) {
       setError(locale === 'ja' ? '有効なドメイン名を入力してください。' : 'Enter a valid corporate domain.');
       return;
     }
-    const res = addDncHash('JP', 'domain', cleaned, reason, 'bot_optout');
-    if (!res.ok) {
-      setError(res.error ?? 'Could not register opt-out.');
-      return;
-    }
+    setSubmitting(true);
     setError('');
-    setSubmittedDomain(cleaned);
-    setDomain('');
+    try {
+      const res = await fetch('/api/leadbot/public/domain-optout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ domain: cleaned, note: reason }),
+      });
+      if (!res.ok) throw new Error('failed');
+      setSubmittedDomain(cleaned);
+      setDomain('');
+    } catch {
+      setError(locale === 'ja' ? '登録に失敗しました。再度お試しください。' : 'Could not register opt-out.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -105,7 +112,7 @@ export default function BotPage() {
           />
         </FormField>
 
-        <Button type="submit" variant="primary" className="w-full">
+        <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
           <ShieldBan className="w-4 h-4" aria-hidden="true" />
           <span>{locale === 'ja' ? 'ドメインのクロール・案内を停止' : 'Opt out domain permanently'}</span>
         </Button>

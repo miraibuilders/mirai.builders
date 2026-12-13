@@ -3,8 +3,13 @@ import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { lbSources, lbSourceRuns } from '@/db/schema/leadbot';
 import { eq, desc, and } from 'drizzle-orm';
+import { requireStaff } from '@/lib/leadbot/guard';
+import { writeAudit } from '@/lib/leadbot/audit';
 
 export async function GET(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const country = searchParams.get('country') || 'JP';
@@ -45,15 +50,25 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const body = await req.json();
     const { sourceId, action } = body;
 
     if (action === 'enable') {
       const [updated] = await db.update(lbSources)
-        .set({ status: 'enabled', enabledBy: 'admin', enabledAt: new Date() })
+        .set({ status: 'enabled', enabledBy: guard.user.email, enabledAt: new Date() })
         .where(eq(lbSources.id, sourceId))
         .returning();
+      await writeAudit({
+        actorType: 'user',
+        actorId: guard.user.id,
+        action: 'source.enable',
+        entityType: 'source',
+        entityId: sourceId,
+      });
       return NextResponse.json(updated);
     }
 

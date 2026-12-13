@@ -3,8 +3,13 @@ import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { lbSequences, lbTemplates, lbSenderIdentities, lbEnrollments, lbProspects, lbProspectContacts, lbConsentRecords, lbSequenceSteps, lbMessages } from '@/db/schema/leadbot';
 import { eq, and, desc } from 'drizzle-orm';
+import { requireStaff } from '@/lib/leadbot/guard';
+import { writeAudit } from '@/lib/leadbot/audit';
 
 export async function GET(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const country = searchParams.get('country') || 'JP';
@@ -19,6 +24,9 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const body = await req.json();
     const { name, countryCode, senderIdentityId, targeting, allowedBases, sendWindow, dailyCap, steps, autoSend } = body;
@@ -33,7 +41,17 @@ export async function POST(req: Request) {
       sendWindow: sendWindow || { days: [1,2,3,4,5], ranges: [['09:30','17:00']], tz: 'Asia/Tokyo' },
       dailyCap: dailyCap || 20,
       autoSend: autoSend || false,
+      createdBy: guard.user.email,
     }).returning();
+
+    await writeAudit({
+      actorType: 'user',
+      actorId: guard.user.id,
+      action: 'campaign.create',
+      entityType: 'sequence',
+      entityId: sequence.id,
+      countryCode: sequence.countryCode,
+    });
 
     // Create steps
     if (steps && Array.isArray(steps)) {
@@ -56,6 +74,9 @@ export async function POST(req: Request) {
 }
 
 export async function PATCH(req: Request) {
+  const guard = await requireStaff(req);
+  if (!guard.ok) return guard.response;
+
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
