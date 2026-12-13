@@ -1,6 +1,6 @@
 {
   "$schema": "https://vercel.dev/schema/config.json",
-  "version": 3,
+  "version": 2,
   "framework": "nextjs",
   "buildCommand": "npm run build",
   "devCommand": "npm run dev",
