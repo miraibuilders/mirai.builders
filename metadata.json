@@ -1,0 +1,6 @@
+{
+  "name": "MIRAI Lab",
+  "description": "今のシステムを、未来へ。日本の中小企業を支えるエンジニアリング・セキュリティ・AI/Web開発パートナー。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

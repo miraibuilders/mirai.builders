@@ -1,0 +1,1340 @@
+# MIRAI LAB LEAD BOT — MASTER BUILD PROMPT (v1.0, written 2026-12-12)
+
+You are the coding model (Big Pickle or Nemotron). This prompt is self-contained. Build in the 7 stages of §8, in order. A stage is done only when its acceptance tests and verification commands pass. Make small commits and open one PR per stage. Do not ask questions mid-build: choose the safe default, record it in `docs/lead-bot/ASSUMPTIONS.md`, and expose it as a setting.
+
+Legend: † means "not verified by the prompt author; confirm in Stage 2/3 before relying on it". Law summaries are engineering inputs, not legal advice. That is why a `legal_review` gate exists (§6).
+
+---
+## 0. MISSION, CONTEXT, HARD RULES, ASSUMPTIONS
+
+### 0.1 Mission
+Extend the existing MIRAI Lab web app with **Lead Bot**, a country-configurable system that:
+1. discovers businesses from lawful public data;
+2. enriches them (identity, website yes/no/unknown/dead, passive health check);
+3. detects service-need signals;
+4. scores and ranks them with an explainable, operator-tunable model;
+5. lets a human review and confirm them into the CRM;
+6. runs consent-aware, human-reviewed outreach (email, plus a letter channel);
+7. keeps every step inspectable.
+
+Japan is country #1. Adding a country must be configuration plus one country module, never a core rewrite.
+
+### 0.2 MIRAI Lab context (drives tone and defaults)
+- Japan-first IT services for SMBs. Three people: Mika (Japan-based, non-technical, client-facing) and two senior engineers (one remote, one relocating to Japan).
+- Brand: calm, careful, local, competent. A neighbourhood technician. Not a startup, not a cybersecurity firm.
+- Sells:
+  - website builds (no or poor website);
+  - non-intrusive website and server health checks;
+  - legacy migration and maintenance;
+  - small internal systems and integrations;
+  - fixed-price retainers.
+- Buyers are owners/managers aged 40–65 who are wary of technology. They judge vendors from a printed quote, a business card and a one-page site.
+- Consequences:
+  - outbound copy is Japanese-first, polite (keigo), factual, dated and never alarmist;
+  - letters (PDF via Gotenberg) are a first-class channel next to email;
+  - volumes are tiny (tens per day); quality beats quantity.
+- Priority Japan segments (seed config, operator-editable):
+  - clinics (medical/dental);
+  - tax and labour-consultant offices (税理士/社労士);
+  - auto repair shops;
+  - inbound-tourism operators;
+  - small manufacturers;
+  - wholesalers (secondary);
+  - an entity-level "foreign-owned SMB" tag (guardrail R8).
+- Businesses with **no website** are the highest-priority need.
+
+### 0.3 Hard rules (violating any one means stop and fix)
+- **R1 Terms-first.** No source adapter runs unless its `lb_sources` row is `enabled` AND has an operator-approved terms snapshot. Never access a source whose terms prohibit this use. Obey robots.txt.
+- **R2 Passive only.** No login, no form submission, no POST to third parties, no payloads, no port scans, no path guessing beyond the allowlist in §4.
+- **R3 Human in the loop.** Nothing is emailed without human approval unless that specific sequence has `auto_send=true` (explicit admin opt-in, default false everywhere, never global).
+- **R4 DNC everywhere.** Every stage calls the single gate (§6.9). A DB trigger is the last line of defence.
+- **R5 Explainable.** Every score point and every send decision stores a human-readable reason plus an evidence reference.
+- **R6 Additive only.** Do not rename or drop existing tables, columns or routes. Do not rewrite the existing scanner, CRM, auth, scoring module or Gotenberg flow.
+- **R7 No live network or live email in dev/test.** Use recorded fixtures. `EMAIL_TRANSPORT` defaults to `dry_run`. Live sending needs two flags (§6.6).
+- **R8 Data minimisation.**
+  - Store business facts, not people.
+  - Contacts are role-based business addresses only; drop personal-name-like emails at ingest.
+  - Sole proprietors are handled at establishment level only (business name, address, business phone). Never store personal names, home-address indicators or personal emails.
+  - NEVER infer or store the ethnicity, nationality, health, or other sensitive attributes of any individual. The `foreign_owned_smb` tag may come only from entity-level evidence: registry corporate type "foreign company" (外国会社等), a website whose primary language is not Japanese, or an operator tag.
+- **R9 No secrets in repo or DB.** Env vars only; the DB stores secret *references*. Update `.env.example`.
+- **R10 Country-agnostic core.** Code under `src/lib/leadbot/**` outside `countries/` must never branch on a country code or contain the literals `'JP'`, `'Japan'` or `jp_`. A guard test enforces this (Stage 1).
+- **R11 Missing credentials never block you.** Implement against fixtures, document how to obtain the credentials, and continue.
+
+### 0.4 Author's assumptions (verify in Stage 1; record deviations in `ASSUMPTIONS.md`)
+- A1 Repo: single Next.js app at the repo root using `src/`, worker in `worker/` (or a workspace package). Pure domain logic lives in `src/lib/leadbot/**` with zero Next.js imports. If the worker cannot import from `src/`, extract `packages/leadbot-core` (ADR-001).
+- A2 Tooling: pnpm, TypeScript strict, ESLint, Vitest (unit/integration), Playwright (E2E), Drizzle migrations. Use the repo's real script names wherever this prompt writes `pnpm lint|typecheck|test|build|test:e2e|db:generate|db:migrate`.
+- A3 Better Auth roles are `admin | editor | viewer | user`. Better Auth user ids are `text`.
+- A4 The worker has a job queue. Reuse it. If none exists, use `pg-boss` on the same Postgres.
+- A5 The existing `leads.id` type is unknown (uuid/int/text). Match it in FKs.
+- A6 MIRAI Lab may not yet be an incorporated company. The legal sender in email footers is therefore a configurable *sender identity* (legal name or trade name plus postal address). Activation is blocked until it is complete (§6).
+- A7 Hosting: Postgres in a Japan region. Operators may access remotely. No bulk personal-data export except via the audited export (§6.10).
+- A8 Currency JPY, default timezone Asia/Tokyo. Operator UI strings in `ja` and `en` using the app's existing i18n approach (add one if none).
+- A9 Exchange rate for cost notes is ¥150/USD (indicative only).
+
+---
+## 1. EXISTING STACK — EXTEND, DON'T REBUILD
+
+| Layer | Existing | Lead Bot rule |
+|---|---|---|
+| Web | Next.js 15 App Router, TypeScript, React 19, Tailwind, hand-built components (no component library) | Add routes under the dashboard. Reuse layout, tokens and components. Add no UI library. |
+| Data | PostgreSQL + Drizzle | Additive migrations only. New tables are prefixed `lb_`. Two additive columns on `leads` (§3). |
+| Auth | Better Auth, roles admin/editor/viewer/user | Reuse. Permission matrix in §7. |
+| Worker | Separate Node/TS worker | Add handlers (§4). Reuse the queue, retries and logging. |
+| PDF | Gotenberg | Letter channel (§6.12). |
+| Scanner | Passive: reads HTTP headers, meta tags, TLS fields, DNS records, cookie names, publicly visible paths | Wrap as step `lb.sitecheck`. May be extended only with passive reads of data it already fetched (viewport meta, copyright year, generator meta) or DNS TXT. No active checks. |
+| CRM | `leads`, Kanban, activity log, scoring module (100 points: technical decay 40, segment fit 25, reachability 20, website presence 10, size 5; tiers A≥80, B 60–79, C 40–59) | `leads` stays the *confirmed* pipeline. Prospects live in `lb_prospects` and are promoted on operator confirm. Log lead-level events through the existing activity-log writer. Keep the old scoring module working: Stage 4 re-expresses it as config `legacy_v1` in the new engine and proves parity. |
+| Other (verify) | Documents engine (quotes/invoices); public contact-request→lead promotion | Leave untouched. |
+
+Stage 1 recon must read and document: the `leads` schema, the scoring module's public API, the scanner entrypoints, the worker queue, the Kanban columns, the activity-log writer, the role helper, the handoff file name, the i18n mechanism and the real script names. Write the results into `ASSUMPTIONS.md` with file paths.
+
+---
+## 2. SOURCE EVALUATION
+
+### 2.1 Framework (any country)
+Criteria are scored 0–3: C1 coverage of target segments, C2 freshness, C3 structured fields, C4 identity reliability (stable ids), C5 terms/licence (3 = open licence allowing storage and commercial use), C6 rate limits (3 = bulk or generous), C7 cost (3 = free), C8 legal risk (3 = low). Weights: {C1:3, C2:2, C3:2, C4:3, C5:3, C6:1, C7:1, C8:3}. Score = 100 × Σ(w·c) / 54.
+
+Gates (any failure means `excluded`, whatever the score):
+- G1 the terms permit this automated access;
+- G2 the licence permits storing the data and using it for B2B prospecting;
+- G3 the terms do not forbid building lists or mailing lists;
+- G4 the source does not force us to hold data we cannot lawfully hold.
+
+Decision:
+- gates pass and score ≥ 70 and C8 ≥ 2: `automate`;
+- gates pass and score 50–69, or file-only delivery: `manual_import`;
+- otherwise: `exclude`.
+
+Store the result in `lb_sources.evaluation` as `{criteria, weights, gates, score, decision, evaluated_by, evaluated_at, terms_snapshot_id}`. Re-evaluate every 180 days or when the terms hash changes (the source-health panel flags both).
+
+**Procedure for a new country:**
+1. List ≥5 candidates per category (registry, directory, mapping, web).
+2. Fetch and snapshot terms and robots.
+3. Record licence and attribution text.
+4. Run a 200-record coverage probe from an operator-supplied list.
+5. Score.
+6. Get counsel review of the email and privacy profile before enabling email.
+7. Enable adapters one at a time.
+
+### 2.2 Japan evaluation (checked 2026-12-12)
+Table columns: Cov = coverage of target segments; Fresh = freshness; Fields = structured fields; ToS: ✔ permits, ~ conditions, ✖ prohibits, ? unverified; Rate = rate limits; Cost: 0 free, $ small, $$ large; Risk = legal risk. Cov, Fresh, Fields and Rate use H/M/L; Risk uses L/M/H.
+
+**Registries and official data**
+
+| ID | Source | Cov | Fresh | Fields | ToS | Rate | Cost | Risk | Verdict and why |
+|---|---|---|---|---|---|---|---|---|---|
+| R1 | NTA Corporate Number site: full per-prefecture CSV/XML, daily diffs, Web-API (corp no., name, kana, English name, address, kind, dates, closure). Resource spec: houjin-bangou.nta.go.jp/documents/k-resource-dl-ver4.pdf | H (corporations only) | H | M | ✔ (Web-API needs an Application ID; Web-API terms revised Sept 2026, so snapshot them) | H | 0 | L | **AUTOMATE.** Backbone. Bulk monthly plus daily diff. API only for single lookups. |
+| R2 | NTA Qualified Invoice Issuer site and Web-API | M | H | L | ✔ (same Application ID regime; terms revised Sept 2026) | M | 0 | M | **AUTOMATE for corporations only** as an "active registered business" proxy. Never ingest natural persons. |
+| R3 | gBizINFO REST API v2 (api.info.gbiz.go.jp/hojin; token from a free application; GET only; Swagger spec). By corp no.: capital, employee figures where reported, business summary, company URL, certifications, subsidies, procurement, close date | M | M | H | ✔ | M | 0 | M (representative name is personal data) | **AUTOMATE** enrichment. 1 rps, cache 30 d. Drop the representative name at ingest. No phone numbers in this source. A 2026 platform renewal is reported†, so the adapter must be version-tolerant. |
+| R4 | MHLW 医療情報ネット open data (hospital/clinic/dental clinic/pharmacy facility files; Jun 1 and Dec 1 snapshots; CC BY). mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/newpage_43373.html | H (clinics) | M | H | ✔ | H | 0 | L | **AUTOMATE** (file import twice a year). Primary source for the clinic segment. Attribution is required. |
+| R5 | EDINET code list / API v2 | L (large firms) | M | M | ✔ | M | 0 | L | **MANUAL IMPORT** quarterly. Used only for the "listed/large" exclusion gate. |
+| R6 | e-Stat: Economic Census and facility surveys (aggregates) | M | L | M | ✔ | H | 0 | L | **AUTOMATE aggregates only** for geography prioritisation. Not lead-level. |
+| R7 | Commercial registry (登記情報提供サービス, paid per document) | H | H | H | ~ | L | $ | M (officers' personal data) | **MANUAL**, one confirmed lead at a time. Never bulk. |
+| R8 | Credit bureaus (TDB, TSR) | H | H | H | ✖ for list-building† | M | $$ | M | **EXCLUDE.** Paid; licences restrict storage and derived lists. Revisit if revenue justifies. |
+| R9 | Professional-association search sites (税理士/社労士 finders)† | M | M | M | ? (likely "find a professional" use only) | L | 0 | H (natural persons) | **EXCLUDE bulk.** Manual single lookups for verification only. |
+| R10 | Sector registers and prefectural/municipal open-data portals (data.go.jp; travel-agency, accommodation and licence lists)† | M | M | M | ~ (licence varies per dataset) | H | 0 | L | **MANUAL IMPORT** (or an automated file adapter later) only when the dataset licence permits reuse (CC BY or government standard terms). |
+
+**Directories**
+
+| ID | Source | Cov | Fresh | Fields | ToS | Rate | Cost | Risk | Verdict and why |
+|---|---|---|---|---|---|---|---|---|---|
+| D1 | Tabelog | H | H | M | ✖ (content reuse and resale prohibited) | – | 0 | H | **EXCLUDE.** |
+| D2 | iTownpage (NTT Town Page)† | H | M | M | ✖? (no open licence; assume collection is prohibited) | – | 0 | H | **EXCLUDE.** |
+| D3 | Hello Work job postings | M | H | M | ✖ (MHLW provides bulk posting data only to designated placement organisations; scraping terms unverified†) | – | 0 | H | **EXCLUDE automation.** Manual lookup of one employer's postings for an already-confirmed lead only. |
+| D4 | Recruit Web Services (Hot Pepper Gourmet/Beauty)† | M | H | M | ~ (credit and redistribution limits; the offering changes) | M | 0 | M | **EXCLUDE by default.** Enable only if a Stage 2 terms review finds a licence permitting storage and B2B prospecting. |
+| D5 | Chamber of commerce / shokokai member lists† | M | M | L | ~ (per-chamber, often personal-use) | – | 0 | M | **MANUAL IMPORT** only with written permission. |
+| D6 | Trade-association member finders (auto repair, ryokan, medical)† | M | M | L | ~ ("search only" is common) | – | 0 | M | **MANUAL IMPORT** after per-site terms review; otherwise exclude. |
+| D7 | Ekiten and similar local review portals† | M | H | L | ✖ | – | 0 | H | **EXCLUDE.** |
+| D8 | Municipal/prefectural open-data licensed registers (food, beauty, accommodation) | M | M | M | ✔ when CC BY or government standard terms | H | 0 | L | **AUTOMATE** as file importers (same adapter pattern as R4). |
+
+**Mapping / POI**
+
+| ID | Source | Cov | Fresh | Fields | ToS | Rate | Cost | Risk | Verdict and why |
+|---|---|---|---|---|---|---|---|---|---|
+| M1 | Overture Maps Places (monthly Parquet; names, categories, addresses, phones, websites, socials, emails, confidence, operating status, per-record source attribution). docs.overturemaps.org/guides/places/ | M-H | M | H | ✔ CDLA-Permissive-2.0 and Apache-2.0 (CC0 for some sources); the places theme contains no OSM data, so no ODbL share-alike | H | 0 | M (contact fields of sole traders) | **AUTOMATE** (monthly, DuckDB over Parquet). Keep per-record `sources[]` and attribution. Emails and phones are *hints*, never consent evidence. Drop emails that are not role-based. |
+| M2 | OpenStreetMap, Geofabrik Japan extract (PBF) | M (strong in cities) | H | M | ~ ODbL: attribution; share-alike applies to a publicly shared derived database, so keep it internal | H | 0 | L-M | **AUTOMATE** (monthly import via osmium). Never use public Overpass/Nominatim for bulk. |
+| M3 | Foursquare OS Places | M | M | H | ✔ Apache-2.0 | H | 0 | L | **SKIP v1.** Already inside Overture. |
+| M4 | Google Places API | H | H | H | ✖ for our use† (storing, caching and scraping restrictions) | M | $$ | H | **EXCLUDE** for database building. Operators may look places up by hand in Google Maps during verification. |
+| M5 | LINE Yahoo! Maps / Local Search | H | H | M | ✖ (guideline bans bulk download, feeds, and building business-listing, mailing or telemarketing lists). map.yahoo.co.jp/promo/lymap_guideline.html | – | 0 | H | **EXCLUDE.** |
+| M6 | Mapbox / HERE / TomTom search† | M | M | M | ✖? (storage limits) | M | $$ | M | **EXCLUDE.** |
+| M7 | Address normalisation and geocoding utilities: Digital Agency Address Base Registry, GSI geocoder, open normalisers (e.g. Geolonia normalize-japanese-addresses)† | H | M | H | ✔? (verify each licence) | M | 0 | L | **AUTOMATE** as utilities (not discovery). Required for dedup. |
+| M8 | Apple Maps / Bing Maps | – | – | – | ✖ (no bulk POI licence) | – | – | – | **EXCLUDE.** |
+
+**Web data**
+
+| ID | Source | Cov | Fresh | Fields | ToS | Rate | Cost | Risk | Verdict and why |
+|---|---|---|---|---|---|---|---|---|---|
+| W1 | The business's own website: homepage plus allowlisted pages | H | H | M | ✔ (public pages; robots.txt; polite crawl) | L (self-imposed) | 0 | L | **AUTOMATE** (§4). Source of contacts, company profile, hiring and tech hints. |
+| W2 | Passive DNS/TLS (A/NS/MX/TXT/CAA lookups; TLS handshake fields) | H | H | M | ✔ | H | 0 | L | **AUTOMATE.** |
+| W3 | Brave Search API for domain discovery (name + city) | M | H | M | ~ (≈US$5 per 1,000 queries, small monthly credit, card required, storing raw results needs a custom plan; re-verify) | M | $ | L | **OPTIONAL, default OFF.** Monthly cap ¥1,000. Store only the derived verdict plus evidence URL. Cost case: ≈¥0.75 per query, ≈2 queries per verification, so ≈¥1.5 each; if one converted site project is worth ≥¥150,000, roughly 100,000 verifications are paid for by one deal. |
+| W4 | Google Custom Search JSON API; Bing Search API | – | – | – | ✖ (Bing API retired 2025-08-11; Google API closed to new customers and shuts down 2027-01-01) | – | – | – | **EXCLUDE.** |
+| W5 | Common Crawl† | L | L | L | ✔ | M | 0 | L | **EXCLUDE v1.** Not searchable by business; heavy; low marginal value. |
+| W6 | Certificate Transparency (crt.sh)† | L | H | L | ~ | L | 0 | L | **EXCLUDE v1.** Unreliable public service; little SMB value. |
+| W7 | WHOIS/RDAP (JPRS)† | M | M | M | ~ (marketing use restricted) | L | 0 | M | **EXCLUDE** for contacts. Optional RDAP registration date only if the terms allow. |
+| W8 | Social platforms (Instagram, Facebook, X, LINE OA)† | H | H | L | ✖ (scraping prohibited) | – | 0 | H | **EXCLUDE.** Record only social URLs found in structured sources or on the business's own site (used for `social_only`). |
+| W9 | Google PageSpeed Insights API† | – | H | M | ✔ (free quota with key; Google fetches the public page) | M | 0 | L | **OPTIONAL, default OFF.** |
+
+**Summary**
+- Automate: R1, R2 (corporations), R3, R4, R6 (aggregates), D8, M1, M2, M7, W1, W2.
+- Manual import: R5, R7 (single lookups), R10, D5, D6, plus a generic CSV importer.
+- Exclude: R8, R9, D1–D4 (conditional), D7, M3–M6, M8, W4–W8.
+
+The **generic CSV importer** requires `licence` and `provenance_note` on every import and writes `lb_prospect_source_records` under a manual source.
+
+---
+## 3. DATA MODEL
+
+Conventions:
+- Every table has `id uuid primary key default gen_random_uuid()`, `created_at timestamptz not null default now()` and `updated_at timestamptz not null default now()`, unless it declares its own primary key.
+- `country_code` is `char(2)` uppercase ISO 3166-1 alpha-2.
+- User references are `text` (Better Auth id).
+- Extensions: `pgcrypto`, `pg_trgm`.
+- JSON columns are validated by Zod at the boundary.
+- Express CHECKs with Drizzle `check()`.
+- Translate the SQL below to Drizzle (`src/db/schema/leadbot.ts` or the repo convention) plus a custom SQL migration for triggers.
+
+### 3.1 Schema
+```sql
+create table lb_country_profiles (
+  country_code char(2) primary key, name text not null, enabled boolean not null default false,
+  default_locale text not null, timezone text not null,
+  profile jsonb not null,                     -- Zod CountryProfile (§3.5)
+  profile_version int not null default 1,
+  legal_review jsonb not null default '{}',   -- {reviewed_by, reviewed_at, reference, scope}; outbound email blocked while empty
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+create table lb_sources (
+  id text primary key,                        -- 'jp_nta_houjin'
+  country_code char(2) not null references lb_country_profiles,
+  category text not null check (category in ('registry','directory','mapping','web','import')),
+  name text not null, adapter_key text not null,
+  mode text not null check (mode in ('api','bulk_file','manual_import','crawl')),
+  status text not null default 'needs_review' check (status in ('needs_review','enabled','paused','excluded')),
+  priority int not null default 50,           -- field-merge precedence, higher wins
+  licence text, licence_url text, attribution_text text, terms_url text,
+  rate_limit_rps numeric(6,3), daily_quota int, monthly_budget_jpy int not null default 0,
+  evaluation jsonb not null default '{}',
+  circuit_state text not null default 'closed' check (circuit_state in ('closed','open','half_open')),
+  circuit_opened_at timestamptz, consecutive_failures int not null default 0,
+  enabled_by text, enabled_at timestamptz,
+  check (status <> 'enabled' or (enabled_by is not null and enabled_at is not null)),
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now()
+);
+create table lb_source_terms_snapshots (
+  source_id text not null references lb_sources, fetched_at timestamptz not null, url text not null,
+  content_hash text not null, content_text text not null, http_status int,
+  decision text check (decision in ('approved','rejected','needs_counsel')), reviewed_by text, reviewed_at timestamptz, notes text,
+  unique (source_id, content_hash)
+);
+create table lb_source_runs (
+  source_id text not null references lb_sources, country_code char(2) not null,
+  kind text not null check (kind in ('bulk','api','probe','manual')),
+  status text not null default 'running' check (status in ('running','succeeded','partial','failed','aborted')),
+  started_at timestamptz not null default now(), finished_at timestamptz,
+  release_label text, params jsonb not null default '{}', cursor jsonb,
+  seen int not null default 0, created int not null default 0, updated int not null default 0,
+  rejected int not null default 0, errors int not null default 0, error_summary text
+);
+create table lb_http_log (                    -- bigserial id; 90-day retention
+  id bigserial primary key, at timestamptz not null default now(), host text not null, url text not null,
+  method text not null default 'GET',
+  purpose text not null check (purpose in ('registry_api','site_check','contact_extract','terms_snapshot','search_api','robots')),
+  source_id text, prospect_id uuid, status int, robots_allowed boolean, user_agent text,
+  duration_ms int, bytes int, error text
+);
+create index on lb_http_log (host, at desc); create index on lb_http_log (source_id, at desc);
+create table lb_host_policies (
+  host text primary key, robots_txt text, robots_fetched_at timestamptz, robots_expires_at timestamptz,
+  disallow_all boolean not null default false, crawl_delay_ms int not null default 5000,
+  next_allowed_at timestamptz not null default now(), failure_streak int not null default 0, blocked_until timestamptz
+);
+
+create table lb_prospects (                   -- one row per business entity (legal entity when corp_id known)
+  country_code char(2) not null references lb_country_profiles,
+  status text not null default 'discovered' check (status in ('discovered','enriching','needs_review','confirmed','rejected','snoozed','merged','suppressed','archived')),
+  corp_id_scheme text, corp_id text,          -- 'jp_houjin' + 13 digits
+  entity_kind text not null default 'unknown' check (entity_kind in ('corporation','foreign_company_branch','association','sole_proprietor','unknown')),
+  name text not null, name_core text not null, legal_form text, name_kana text, name_en text,
+  segment text, segment_matched_by text,      -- e.g. 'mhlw_open_data' | 'name_regex:clinic' | 'osm:amenity=dentist'
+  tags text[] not null default '{}',          -- entity-level evidence only (R8)
+  industry_scheme text, industry_code text, industry_label text,
+  employee_count int, employee_basis text check (employee_basis in ('registry','directory','operator','estimate')),
+  capital_amount bigint, registered_on date, founded_on date,
+  postal_code text, region_code text, city text, address_line text, address_norm text,
+  lat double precision, lng double precision, geohash5 text, phone_e164 text,
+  website_status text not null default 'unknown' check (website_status in ('has_site','no_site','social_only','dead','parked','unknown')),
+  website_basis jsonb not null default '{}',  -- ladder evidence + observed_at (§4.4)
+  site_kind text check (site_kind in ('own_domain','builder_subdomain','blog_platform')),
+  primary_domain text, social_links jsonb not null default '[]',
+  operating_status text not null default 'unknown' check (operating_status in ('open','closed','dissolved','unknown')),
+  dedup_key text not null, merged_into uuid references lb_prospects,
+  lead_id uuid references leads(id) on delete set null,   -- match leads.id type (A5)
+  score_total numeric(5,2), score_tier text, score_confidence numeric(3,2), score_potential numeric(5,2),
+  score_stale boolean not null default true,
+  first_seen_at timestamptz not null default now(), last_seen_at timestamptz not null default now(), last_enriched_at timestamptz
+);
+create unique index lb_prospects_corp_uq on lb_prospects (country_code, corp_id_scheme, corp_id) where corp_id is not null and merged_into is null;
+create index on lb_prospects (country_code, status, score_tier);
+create index on lb_prospects (country_code, region_code, segment);
+create index on lb_prospects (dedup_key); create index on lb_prospects (primary_domain);
+create index on lb_prospects (phone_e164); create index on lb_prospects (geohash5);
+create index lb_prospects_name_trgm on lb_prospects using gin (name_core gin_trgm_ops);
+
+create table lb_prospect_source_records (     -- provenance: one row per source observation
+  prospect_id uuid references lb_prospects, source_id text not null references lb_sources,
+  source_record_id text not null, source_url text, run_id uuid references lb_source_runs,
+  fetched_at timestamptz not null, licence text not null, attribution text,
+  terms_snapshot_id uuid references lb_source_terms_snapshots,
+  payload_hash text not null, normalized jsonb not null, raw jsonb,   -- raw purged after 90 days
+  match_method text check (match_method in ('corp_id','domain','phone_name','address_name','geo_name','operator','new')),
+  match_confidence numeric(3,2), is_current boolean not null default true,
+  unique (source_id, source_record_id, payload_hash)
+);
+create index on lb_prospect_source_records (prospect_id); create index on lb_prospect_source_records (source_id, source_record_id);
+create table lb_prospect_field_provenance (   -- which source supplied each winning field
+  prospect_id uuid not null references lb_prospects, field text not null, value jsonb,
+  source_record_id uuid references lb_prospect_source_records, confidence numeric(3,2) not null,
+  observed_at timestamptz not null, locked boolean not null default false,   -- operator edit => locked
+  candidates jsonb not null default '[]', primary key (prospect_id, field)
+);
+create table lb_prospect_domains (
+  prospect_id uuid not null references lb_prospects, domain text not null, url text,
+  found_via text not null check (found_via in ('registry','directory','map','search','operator')),
+  verification text not null default 'unverified' check (verification in ('unverified','verified','rejected')),
+  evidence jsonb not null default '[]', site_kind text, is_primary boolean not null default false,
+  http_status int, last_checked_at timestamptz, unique (prospect_id, domain)
+);
+create index on lb_prospect_domains (domain);
+create table lb_prospect_contacts (
+  prospect_id uuid not null references lb_prospects, kind text not null check (kind in ('email','phone','form_url','postal')),
+  value text not null, value_norm text not null, role_based boolean, personal_name_like boolean not null default false,
+  found_via text not null check (found_via in ('own_website','registry','map','directory','operator')),
+  found_on_url text, published_for_business boolean not null default false,
+  no_solicitation_notice boolean not null default false, notice_excerpt text,
+  evidence jsonb not null default '{}',       -- {url, fetched_at, excerpt<=200 chars, text_hash, http_log_id, patterns_checked}
+  verification text not null default 'unverified' check (verification in ('unverified','syntax_ok','mx_ok','bounced','replied')),
+  status text not null default 'active' check (status in ('active','suppressed','invalid','erased')),
+  first_seen_at timestamptz not null default now(), last_seen_at timestamptz not null default now(),
+  unique (prospect_id, kind, value_norm)
+);
+create index on lb_prospect_contacts (kind, value_norm);
+create table lb_merge_candidates (
+  a_id uuid not null references lb_prospects, b_id uuid not null references lb_prospects, check (a_id < b_id),
+  similarity numeric(3,2) not null, reasons jsonb not null,
+  status text not null default 'pending' check (status in ('pending','merged','not_duplicate')),
+  decided_by text, decided_at timestamptz, unique (a_id, b_id)
+);
+
+create table lb_website_checks (
+  prospect_id uuid not null references lb_prospects, domain text not null, scanner_version text not null,
+  started_at timestamptz not null, finished_at timestamptz,
+  status text not null check (status in ('ok','dns_fail','tcp_fail','tls_fail','http_error','robots_blocked','timeout','parked')),
+  final_url text, http_status int, redirect_chain jsonb, tls jsonb, security_headers jsonb, dns jsonb, tech jsonb,
+  https_ok boolean, has_viewport_meta boolean, copyright_year_max int, generator text,
+  pages_fetched int not null default 0, summary jsonb not null default '{}'
+);
+create index on lb_website_checks (prospect_id, started_at desc);
+create table lb_website_findings (
+  check_id uuid not null references lb_website_checks, prospect_id uuid not null references lb_prospects,
+  code text not null, severity text not null check (severity in ('info','low','medium','high')),
+  category text not null check (category in ('availability','tls','headers','dns','content','tech','performance')),
+  evidence jsonb not null, observed_at timestamptz not null
+);
+create index on lb_website_findings (prospect_id, code);
+create table lb_signals (
+  prospect_id uuid not null references lb_prospects, code text not null,
+  service_line text not null check (service_line in ('website_build','website_redesign','health_check','legacy_migration','internal_systems','retainer')),
+  evidence_class text not null check (evidence_class in ('web_check','registry','map','hiring','operator')),
+  strength numeric(3,2) not null default 1, status text not null default 'active' check (status in ('active','stale','resolved')),
+  evidence jsonb not null, observed_at timestamptz not null, detector_version int not null,
+  unique (prospect_id, code)
+);
+
+create table lb_scoring_configs (
+  country_code char(2) references lb_country_profiles,   -- null = global default
+  name text not null, version int not null,
+  status text not null default 'draft' check (status in ('draft','active','archived')),
+  config jsonb not null, change_note text, created_by text, activated_by text, activated_at timestamptz
+);
+create unique index on lb_scoring_configs (coalesce(country_code,'**'), version);
+create unique index on lb_scoring_configs (coalesce(country_code,'**')) where status = 'active';
+create table lb_prospect_scores (
+  prospect_id uuid not null references lb_prospects, config_id uuid not null references lb_scoring_configs,
+  computed_at timestamptz not null default now(), total numeric(5,2), tier text not null,
+  confidence numeric(3,2) not null, potential numeric(5,2), breakdown jsonb not null,   -- §5.6 contract
+  inputs_hash text not null, is_current boolean not null default true
+);
+create unique index on lb_prospect_scores (prospect_id) where is_current;
+create table lb_review_decisions (
+  prospect_id uuid not null references lb_prospects,
+  decision text not null check (decision in ('confirm','reject','snooze','needs_info','not_duplicate')),
+  reason_code text, note text, snooze_until date, decided_by text not null, decided_at timestamptz not null default now(),
+  lead_id uuid, score_id uuid references lb_prospect_scores
+);
+
+create table lb_sender_identities (
+  country_code char(2) not null references lb_country_profiles, label text not null,
+  from_name text not null, from_email text not null, reply_to text,
+  legal_name text, postal_address text, contact_phone text, complaints_contact text, optout_email text,
+  transport text not null default 'dry_run' check (transport in ('dry_run','smtp','ses')),
+  smtp_secret_ref text, imap_secret_ref text,
+  spf_ok boolean not null default false, dkim_ok boolean not null default false, dmarc_ok boolean not null default false, auth_checked_at timestamptz,
+  daily_cap int not null default 30, status text not null default 'draft' check (status in ('draft','active','suspended')),
+  check (status <> 'active' or (legal_name is not null and postal_address is not null and spf_ok and dkim_ok and dmarc_ok))
+);
+create table lb_templates (
+  country_code char(2) not null, language text not null, name text not null,
+  channel text not null check (channel in ('email','letter')), subject text, body_text text not null, body_html text,
+  required_tokens text[] not null default '{}', version int not null default 1,
+  status text not null default 'draft' check (status in ('draft','approved','archived')),
+  approved_by text, approved_at timestamptz, content_hash text not null, unique (country_code, name, language, version)
+);
+create table lb_sequences (
+  country_code char(2) not null, name text not null,
+  status text not null default 'draft' check (status in ('draft','active','paused','archived')),
+  sender_identity_id uuid not null references lb_sender_identities,
+  targeting jsonb not null,                   -- {tiers, segments, regions, min_confidence, service_lines}
+  allowed_bases text[] not null,              -- subset of policy.allowed_bases
+  send_window jsonb not null, daily_cap int not null default 20, per_domain_daily_cap int not null default 1,
+  max_touches_90d int not null default 3, stop_on_reply boolean not null default true,
+  tracking jsonb not null default '{"opens":false,"clicks":true}',
+  auto_send boolean not null default false,
+  auto_send_scope text not null default 'followups_only' check (auto_send_scope in ('followups_only','all_steps')),
+  auto_send_enabled_by text, auto_send_enabled_at timestamptz, auto_send_ack text,
+  policy_version int, created_by text,
+  check (not auto_send or (auto_send_enabled_by is not null and auto_send_enabled_at is not null and auto_send_ack is not null))
+);
+create table lb_sequence_steps (
+  sequence_id uuid not null references lb_sequences on delete cascade, step_index int not null,
+  channel text not null check (channel in ('email','letter')), delay_business_days int not null default 0,
+  template_id uuid not null references lb_templates, unique (sequence_id, step_index)
+);
+create table lb_consent_records (             -- append-only (T2)
+  country_code char(2) not null, contact_id uuid references lb_prospect_contacts, email_norm text,
+  basis text not null check (basis in ('opt_in_explicit','business_card','existing_relationship','published_business_address','legitimate_interest_b2b')),
+  purpose text not null default 'b2b_it_services_outreach', evidence_type text not null, evidence jsonb not null,
+  obtained_at timestamptz not null, obtained_by text, withdrawn_at timestamptz, withdrawal_source text, policy_version int not null
+);
+create index on lb_consent_records (email_norm); create index on lb_consent_records (contact_id);
+create table lb_dnc_entries (
+  scope_country char(2),                      -- null = global
+  match_type text not null check (match_type in ('email','email_domain','domain','phone','corp_id','prospect_id')),
+  value_norm text not null, value_is_hash boolean not null default false,  -- sha256(lower(value)||DNC_HASH_PEPPER) after erasure requests
+  reason text not null check (reason in ('unsubscribed','complaint','hard_bounce','requested_deletion','no_solicitation_notice','operator_added','legal_hold','existing_customer','competitor','replied_not_interested')),
+  source text not null check (source in ('unsubscribe_link','reply_classifier','bounce_processor','feedback_loop','website_notice','manual','import')),
+  note text, added_by text, added_at timestamptz not null default now(), expires_at timestamptz,
+  check (expires_at is null or reason in ('operator_added','replied_not_interested'))
+);
+create unique index on lb_dnc_entries (coalesce(scope_country,'**'), match_type, value_norm);
+create index on lb_dnc_entries (match_type, value_norm);
+create table lb_enrollments (
+  sequence_id uuid not null references lb_sequences, prospect_id uuid not null references lb_prospects,
+  contact_id uuid not null references lb_prospect_contacts, consent_record_id uuid not null references lb_consent_records,
+  status text not null default 'pending_review' check (status in ('pending_review','active','paused','completed','stopped')),
+  stop_reason text check (stop_reason in ('reply','unsubscribe','bounce','dnc','operator','error','completed')),
+  current_step int not null default 0, next_action_at timestamptz, enrolled_by text not null, unique (sequence_id, contact_id)
+);
+create table lb_messages (                    -- outbound email/letter
+  enrollment_id uuid not null references lb_enrollments, step_id uuid not null references lb_sequence_steps,
+  prospect_id uuid not null, contact_id uuid not null, channel text not null,
+  to_email_norm text, sender_identity_id uuid not null references lb_sender_identities,
+  status text not null default 'draft' check (status in ('draft','pending_review','approved','scheduled','sending','sent','bounced','failed','cancelled','suppressed')),
+  approval_mode text check (approval_mode in ('human','automation')), approved_by text, approved_at timestamptz,
+  auto_sequence_id uuid references lb_sequences, review_note text, edited boolean not null default false,
+  subject text, body_text text, body_html text, template_id uuid, template_version int,
+  tokens jsonb not null default '{}', personalization_reasons jsonb not null default '[]',
+  rendered_hash text, rfc_message_id text unique, provider_message_id text,
+  scheduled_for timestamptz, sent_at timestamptz, error text,
+  check (status not in ('approved','scheduled','sending','sent')
+         or (approval_mode = 'human' and approved_by is not null)
+         or (approval_mode = 'automation' and auto_sequence_id is not null))
+);
+create index on lb_messages (status, scheduled_for); create index on lb_messages (prospect_id); create index on lb_messages (to_email_norm);
+create table lb_message_events (              -- append-only
+  id bigserial primary key, message_id uuid not null references lb_messages, at timestamptz not null default now(),
+  type text not null check (type in ('queued','sent','deferred','bounce_soft','bounce_hard','complaint','open','click','reply','unsubscribe')),
+  url text, is_machine boolean not null default false, payload jsonb not null default '{}', dedupe_key text unique
+);
+create table lb_gate_decisions (              -- append-only: every gate evaluation
+  id bigserial primary key, at timestamptz not null default now(),
+  stage text not null check (stage in ('enroll','draft','approve','schedule','pre_send','import')),
+  prospect_id uuid, contact_id uuid, message_id uuid, allowed boolean not null,
+  reasons jsonb not null, policy_version int, consent_record_id uuid
+);
+create table lb_audit_log (                   -- append-only
+  id bigserial primary key, at timestamptz not null default now(),
+  actor_type text not null check (actor_type in ('user','system','worker')), actor_id text,
+  action text not null, entity_type text not null, entity_id text, country_code char(2),
+  before jsonb, after jsonb, request_id text
+);
+create table lb_privacy_requests (
+  country_code char(2) not null, kind text not null check (kind in ('disclosure','correction','cease_use','deletion','opt_out')),
+  subject_hash text not null, subject_hint text, received_via text not null check (received_via in ('email','web','letter','phone')),
+  received_at timestamptz not null default now(), due_at timestamptz not null,
+  status text not null default 'open' check (status in ('open','done','rejected')), handled_by text, handled_at timestamptz, outcome jsonb
+);
+create table lb_app_settings (scope text not null, key text not null, value jsonb not null, updated_by text,
+  updated_at timestamptz not null default now(), primary key (scope, key));   -- scope = 'global' | country code
+
+alter table leads add column prospect_id uuid unique references lb_prospects(id) on delete set null, add column country_code char(2);
+```
+
+### 3.2 Triggers and functions (custom SQL migration)
+- **T1 append-only**: `lb_audit_log`, `lb_message_events` and `lb_gate_decisions` reject UPDATE and DELETE.
+- **T2 consent**: `lb_consent_records` allows UPDATE only of `withdrawn_at` and `withdrawal_source` (once). DELETE is allowed only inside `lb_erase_subject()` (SECURITY DEFINER), which replaces `email_norm` and `evidence` with a salted-hash stub.
+- **T3 send guard**: BEFORE UPDATE on `lb_messages` when `NEW.status IN ('sending','sent')` and the status changed. Raise if any of these hold:
+  - setting `email.kill_switch` is true;
+  - the sender identity is not `active`;
+  - any `lb_dnc_entries` row matches `to_email_norm` (email, email_domain, registrable domain), the `prospect_id`, or the prospect's `corp_id`.
+  
+  Hashed email DNC rows are enforced by the app gate. Every hashed row is accompanied by a `prospect_id` row so T3 still covers it.
+- **T4** `updated_at` maintenance.
+
+### 3.3 Deduplication keys and match ladder
+Normalisers, per country module:
+- **Name** (`name_core`):
+  - NFKC-normalise;
+  - strip legal-form tokens into `legal_form`: 株式会社, 有限会社, 合同会社, 合資会社, 合名会社, 一般社団法人, 一般財団法人, 医療法人社団/財団, 社会福祉法人, 税理士法人, 社会保険労務士法人, 特定非営利活動法人, and (株) / （有） variants;
+  - drop spaces, punctuation and middle dots;
+  - compare in hiragana;
+  - normalise the long-vowel mark 'ー';
+  - map kyūjitai to shinjitai (small table);
+  - lowercase ASCII.
+- **Address**: parse into prefecture, city, town, chōme, banchi, gō, building. `address_norm = pref|city|town|chome|banchi|go` (building excluded). Treat `2-8-1`, `２丁目８−１` and `2丁目8番1号` as equal.
+- **Phone**: E.164 (`+81…`). Ignore 0120/0800 and other service numbers for matching.
+- **Domain**: registrable domain (eTLD+1), punycode-normalised, lowercased.
+
+`dedup_key`:
+- `jp_houjin:{13 digits}` when a corporate number is known (scheme comes from the country module, e.g. `{scheme}:{id}`);
+- otherwise `loc:{sha1(name_core|address_norm)}`.
+
+Match ladder (stop at the first success):
+- L1 same corp_id: confidence 1.00.
+- L2 same non-aggregator registrable domain: 0.95.
+- L3 same phone and name similarity ≥ 0.60: 0.90.
+- L4 same address_norm and similarity ≥ 0.75: 0.85.
+- L5 geo distance ≤ 75 m and similarity ≥ 0.85: 0.80.
+- L6 otherwise a new prospect.
+
+Name similarity is the max of pg_trgm similarity and token-set ratio on `name_core`. Pairs with similarity 0.60–0.85 that do not auto-merge go to `lb_merge_candidates`. **Never auto-merge two records with different corp_ids.**
+
+A prospect is a business entity. Many POIs and source records can attach to one entity; "multiple locations" is a fact, not a duplicate.
+
+### 3.4 Merge rules
+- Survivor: the record with a corp_id; else the one with the most source records; then the oldest.
+- Field winner: highest `lb_sources.priority`, then the newest `observed_at`. Suggested priorities: operator 100, registry 90, official open data 80, own website 70, map 50, directory 40. Losing values stay in `candidates`. A `locked` field is never overwritten.
+- Re-point children (`source_records`, `domains`, `contacts`, `signals`, `website_checks`). Set `merged_into` and `status='merged'` on the loser.
+- Carry over DNC and consent by value and by prospect_id.
+- Write one `lb_audit_log` row with full before/after (this makes a manual unmerge possible).
+- Aggregator and social domains (facebook.com, instagram.com, ameblo.jp, line.me, hotpepper.jp, tabelog.com, google.*, goo.ne.jp, …) are never `primary_domain`. They go to `social_links`. Site-builder subdomains (e.g. *.jimdofree.com, *.wixsite.com, *.studio.site)† count as sites with `site_kind='builder_subdomain'`.
+
+### 3.5 CountryProfile and CountryModule
+Interface (in `src/lib/leadbot/countries/types.ts`; registry in `countries/index.ts`):
+```ts
+interface CountryModule {
+  code: string; locale: string; timezone: string;
+  normalizeName(raw: string): { core: string; legalForm?: string };
+  normalizeAddress(raw: string): { parts: Record<string,string>; norm: string; lat?: number; lng?: number };
+  normalizePhone(raw: string): string | null;                 // E.164
+  segments: SegmentDef[]; regions: { primary: string[]; secondary: string[] };
+  industryBlocklist: { name_regex?: string; code?: string; reason: string }[];
+  adapters: string[];                                          // adapter_keys
+  emailPolicy: EmailPolicy;                                    // §6.1
+  holidays(year: number): string[];                            // ISO dates
+  defaultScoringConfig: ScoringConfig;                         // §5
+  seedTemplates: SeedTemplate[];
+}
+```
+JP seed profile (the operator can edit it in settings):
+```json
+{
+  "regions": { "primary": ["JP-13","JP-14","JP-11","JP-12"], "secondary": ["JP-27","JP-26","JP-28","JP-23","JP-40"] },
+  "segments": [
+    { "key":"clinic", "tier":"primary", "label":{"ja":"医療機関（診療所・歯科）","en":"Clinics (medical/dental)"},
+      "matchers":[{"source":"mhlw_open_data"},{"osm":["amenity=clinic","amenity=dentist","amenity=doctors"]},{"overture":["dentist","doctor","medical_center"]},{"name_regex":"医院|クリニック|診療所|歯科|医療法人"}] },
+    { "key":"tax_labour", "tier":"primary", "label":{"ja":"税理士・社労士事務所","en":"Tax / labour consultant offices"},
+      "matchers":[{"name_regex":"税理士|社会保険労務士|社労士|会計事務所"},{"osm":["office=tax_advisor","office=accountant"]}] },
+    { "key":"auto_shop", "tier":"primary", "label":{"ja":"自動車整備・販売","en":"Auto repair / dealers"},
+      "matchers":[{"name_regex":"自動車整備|オートサービス|モータース|車検|板金|タイヤ|自動車販売"},{"osm":["shop=car_repair","shop=car"]}] },
+    { "key":"inbound_tourism", "tier":"primary", "label":{"ja":"インバウンド観光事業者","en":"Inbound-tourism operators"},
+      "matchers":[{"name_regex":"旅行|ツアー|観光|ゲストハウス|ホステル|民泊|旅館|着物|免税|インバウンド"},{"osm":["tourism=hostel","tourism=guest_house"]}] },
+    { "key":"small_manufacturer", "tier":"primary", "label":{"ja":"小規模製造業","en":"Small manufacturers"},
+      "matchers":[{"name_regex":"製作所|製造|工業|鉄工|精機|工場|プレス|金型"}], "employees_max": 100 },
+    { "key":"foreign_owned_smb", "tier":"primary", "entity_level_only": true, "label":{"ja":"外資系・外国人経営の小規模事業者","en":"Foreign-owned SMBs"},
+      "matchers":[{"registry_kind":"foreign_company"},{"site_primary_language_not":"ja"},{"operator_tag":true}] },
+    { "key":"wholesaler", "tier":"secondary", "label":{"ja":"卸売業","en":"Wholesalers"}, "matchers":[{"name_regex":"商事|商店|卸|問屋|流通|商会"}] }
+  ],
+  "industry_blocklist": [
+    { "name_regex":"ホームページ制作|Web制作|ウェブ制作|システム開発|ソフトウェア|情報サービス|ITコンサル", "reason":"competitor" },
+    { "name_regex":"市役所|町役場|村役場|政党|神社|寺院|教会", "reason":"out_of_scope" }
+  ]
+}
+```
+Overture category names above are examples. Map them against Overture's current taxonomy in Stage 3. Regexes are seed heuristics; always store `segment_matched_by` for explainability.
+
+---
+## 4. ENRICHMENT AND DETECTION PIPELINE
+
+### 4.1 `politeFetch()` (the only outbound HTTP path for crawling; used by every adapter that fetches web pages)
+- User-Agent: `MIRAILabBot/1.0 (+https://<site>/bot; contact: <email>)`. Publish a public `/bot` page that explains the crawler and how to opt out (an opt-out adds a domain-level DNC entry and blocks crawling).
+- Obey robots.txt:
+  - cache 24 h;
+  - robots 4xx means allow;
+  - robots 5xx or timeout means treat as disallow-all for 1 h;
+  - honour Crawl-delay.
+- Per-host minimum interval is 5 s (or Crawl-delay if larger). Concurrency is 1 per host and 4 global.
+- Timeouts: connect 5 s, total 15 s. Max body 1 MB, HTML/text content types only.
+- Follow ≤3 redirects (same registrable domain, or http→https).
+- GET only. No cookies persisted. No JS execution. No auth. No query fuzzing.
+- **SSRF guard**: reject non-http(s) schemes, private/link-local/loopback IPs (including after DNS resolution and after each redirect), and ports other than 80/443.
+- Log every request to `lb_http_log`.
+- Page allowlist per site (max 6 pages per run): `/`, `/robots.txt`, `/sitemap.xml`, `/.well-known/security.txt`, plus links found on the homepage whose path or anchor matches company/about/contact/privacy/careers patterns (会社概要|企業情報|about|company|お問い合わせ|contact|プライバシー|privacy|採用|recruit|careers).
+- Retry only on timeouts, 5xx and 429. Backoff is 30 s·2ⁿ plus jitter, honouring Retry-After, max 3 attempts. After 5 consecutive failures set `lb_host_policies.blocked_until = now + 24 h`.
+- Source circuit breaker: open when 5 consecutive runs fail or the error rate is ≥50% over 20 requests. Stay open 6 h, then half-open with a single probe.
+
+### 4.2 Fact keys (computed from stored data; `null` means unknown)
+| Fact | Meaning |
+|---|---|
+| `web.status`, `web.site_kind` | §4.4 |
+| `site.https_failed` | no valid HTTPS (http only, bad or expired cert, or hostname mismatch) |
+| `site.no_viewport` | no `<meta name=viewport>` on the homepage |
+| `site.copyright_age_years` | current year minus the max year matched by `(?:©|&copy;|Copyright|（C）|\(c\))\s*(?:\d{4}\s*[-–]\s*)?(\d{4})` |
+| `site.eol_tech` | list from the `tech_eol` table in the scoring config (§5), matched against generator meta, headers and script URLs. Default rows: php<8.2, wordpress<6.6, jquery<3.5, bootstrap<4; refresh yearly |
+| `site.tls_present`, `site.tls_days_left` | certificate expiry |
+| `dns.mx_present`, `dns.mail_unauth` | MX exists and no SPF and no DMARC |
+| `site.legacy_hints` | `.asp` or `.cgi?` URLs, frames, Flash/swf references, jQuery <1.12, table-layout and IE-conditional-comment markers |
+| `site.thin` | ≤2 pages fetched, or no company-profile page found |
+| `site.headers_missing` | none of HSTS, CSP/frame-ancestors, X-Content-Type-Options present |
+| `hiring.fresh` | careers/採用 page present and referenced within 90 days |
+| `registry.new_entity_months`, `registry.change_days` | from NTA assignment/change dates |
+| `subsidy.digital_months` | gBizINFO subsidy record whose name matches `IT導入\|デジタル\|DX\|省力化`, age in months |
+| `seg.primary`, `seg.secondary`, `region.primary`, `region.secondary` | from the country profile |
+| `entity.active_verified` | registry active and ≥1 independent source record within 540 days |
+| `contact.email_clear` | role-based, own-website, published for business, no refusal notice, MX ok |
+| `contact.phone`, `contact.postal_verified`, `contact.form` | presence |
+| `size.employees` | integer or null |
+
+### 4.3 Ordered pipeline (queue names `lb.*`)
+| # | Job | Does | Fallback | Limits | Retry/backoff | On failure |
+|---|---|---|---|---|---|---|
+| 1 | `lb.discover` | Stream a source into `lb_prospect_source_records` (bulk file, API, or manual CSV) | Resume from `cursor` | Bulk: one download per release, checksum-verified. API: the source's rps | Network: 3× at 30 s·2ⁿ. Corrupt file: abort and keep the previous release | Run marked `partial`/`failed`. Breaker counts it. Batches of 1,000 per transaction, nothing half-merged |
+| 2 | `lb.resolve` | Normalise → match ladder → create/merge → segment → `dedup_key` | Ambiguous pairs go to `lb_merge_candidates` | DB only, batch 1,000 | 3× on serialization failure | Batch rolled back, counted as `rejected` |
+| 3 | `lb.identity` | gBizINFO by corp_id; NTA diff for status; invoice-registration check (corporations) | Skip, mark `identity_enriched=false`, never block | 1 rps, cache 30 d | 429/5xx: 30 s·2ⁿ, max 4, honour Retry-After | Step `skipped`, prospect continues |
+| 4 | `lb.domain` | Domain ladder (§4.4) | L2 only if enabled and within budget; otherwise an L3 operator task | ≤3 candidate fetches per prospect; ≤2 Brave queries per prospect | As `politeFetch` | `web.status` stays `unknown`. Never guess |
+| 5 | `lb.sitecheck` | Wrap the existing scanner on a *verified* domain; store check plus findings | None (passive only) | ≤6 pages per site; re-check every 90 d (30 d for A/B pending) | 3 attempts ≥2 min apart, then next attempt +7 d | Write status. Never delete a previous good check |
+| 6 | `lb.contacts` | Extract contacts from pages already fetched in step 5 (no extra requests); MX lookup | No email: phone/postal only | DNS 20 qps | DNS timeout 2× | No contact rows |
+| 7 | `lb.signals` | Compute facts and signals (§4.2, §4.5) | Missing fact becomes `null` | CPU only | – | Log; facts stay `null` |
+| 8 | `lb.score` | Scoring engine (§5); write `lb_prospect_scores` | – | Batch 500 | – | Prospect stays `score_stale=true`, error logged |
+| 9 | `lb.queue` | Set `needs_review` if not excluded and (tier ∈ A,B,C or potential ≥ B threshold). D-tier stays `discovered` | – | – | – | – |
+
+Re-enrichment cadence: registry diff daily; map releases monthly; site check every 90 days (30 days for A/B pending); terms snapshot every 30 days.
+
+### 4.4 Domain discovery ladder and `website_status`
+- **L0** URLs already in source records: gBizINFO `company_url`, Overture `websites`, OSM `website`/`contact:website`. Drop aggregators and social links (the latter go to `social_links`).
+- **L1** Verify each candidate with one homepage fetch. A domain is `verified` when ≥2 of these hold:
+  - E1 the page contains the legal-name core or kana;
+  - E2 it contains the prospect's phone (normalised);
+  - E3 it contains the town plus banchi of the address;
+  - E4 it contains the 13-digit corporate number;
+  - E5 ≥2 independent sources list the domain.
+  
+  Otherwise `unverified`. Unverified domains are checked but their facts are not used for contacts or scoring.
+- **L2** (optional, off by default, W3): queries `"{name}" {city}` and `"{name}" {phone}`. Top 5 results go through L1. Store only the verdict and evidence URL.
+- **L3** Operator verification task. The UI offers deep links to a Google/Bing search and a Google Maps search (a human opens them). The operator records the URL or "no website found".
+
+Decision table:
+- `has_site`: a verified primary domain and the latest check is `ok` within 90 days.
+- `dead`: a *previously verified* domain with ≥3 consecutive failed checks (dns_fail, tcp_fail, 5xx or 410) spanning ≥7 days.
+- `parked`: the latest check matches parking markers or is a single-page "coming soon" page with no business info.
+- `social_only`: no verified domain, ≥1 social URL (structured source or own site), and L0/L1 found no domain.
+- `no_site`: all of the following:
+  - (a) L0 is empty in ≥2 distinct source records from ≥2 different sources, and
+  - (b) L2 was negative or an operator confirmed in L3.
+  
+  Store `website_basis = {rule, evidence[], verified_at}`.
+- `unknown`: everything else. Set `website_basis.suspected_no_site=true` when (a) holds without (b); this routes the prospect to the "verify" lane.
+
+### 4.5 Contact extraction and the no-solicitation detector
+- Sources: pages already fetched from the business's own domain only.
+- Decode obfuscation: `mailto:`, visible text, `＠`, `(at)`, `[at]`, `＠ ` with spaces, HTML entities.
+- Classify role-based (info, contact, office, jimu, support, sales, mail, reception, 事務, お問い合わせ…) versus personal-name-like. Personal-name-like addresses are dropped (R8).
+- Evidence per contact: `{url, fetched_at, excerpt ≤200 chars, text_hash, http_log_id}`.
+- Refusal-notice patterns (JP examples; EN equivalents for other countries): `営業(メール|目的|活動|電話).{0,12}(お断り|ご遠慮|禁止|拒否)`, `セールス.{0,8}(お断り|ご遠慮)`, `勧誘.{0,8}(お断り|ご遠慮)`, `広告.{0,10}(送信|メール).{0,8}(お断り|ご遠慮)`, `迷惑メール.{0,10}(お断り|ご遠慮)`, `no (solicit|sales)`. Search the contact, privacy and footer areas, and the text around any email address.
+- Any hit sets `no_solicitation_notice=true` on that contact, adds a DNC entry (`email_domain`, reason `no_solicitation_notice`, source `website_notice`) and stops all outreach to that domain.
+- Auto-create a `published_business_address` consent record only when ALL hold: own-website evidence, role-based, no refusal notice, domain verified, evidence age ≤180 days, and the country policy allows that basis.
+
+### 4.6 Service-need signals → `lb_signals`
+| Signal | Service line |
+|---|---|
+| WEB_NONE, WEB_SOCIAL_ONLY, WEB_DEAD, WEB_PARKED, NEW_ENTITY | `website_build` |
+| WEB_BUILDER, MOBILE_NO_VIEWPORT, COPYRIGHT_STALE, SITE_THIN | `website_redesign` |
+| TLS_NO_HTTPS, TLS_EXPIRING, MAIL_NO_SPF_DMARC, HEADERS_BASIC_MISSING, TECH_EOL | `health_check` |
+| LEGACY_HINTS | `legacy_migration` |
+| DIGITAL_SUBSIDY, HIRING_FRESH | `internal_systems` |
+
+The scoring engine reads *facts*; signals exist for explanation and for email personalisation.
+
+---
+## 5. SCORING MODEL
+
+### 5.1 Design (compatible with the existing CRM)
+The engine keeps the CRM's 100-point scale, A/B/C cut-offs and four of the five dimension caps.
+- v2 folds "website presence" into `need`, because absence is the strongest need signal.
+- It uses the freed 10 points for `timing`.
+- Config `legacy_v1` re-expresses the old module in the same engine (Stage 4 proves parity). Existing leads keep legacy semantics until the operator switches.
+
+Dimension mapping: technical decay → `need` (40); segment fit → `fit` (25); reachability → `reach` (20); website presence → folded into `need`; size → `size` (5); `timing` (10) is new.
+*Assumption: the legacy "website presence" dimension scores whether a site exists. Verify in Stage 1 and adjust `legacy_compat`.*
+
+### 5.2 The single config object (`lb_scoring_configs.config`)
+Rule `test` objects are structured (`fact` + `eq|gte|lte|in|exists`), never eval'd. `applies_if` false means `not_applicable`. A missing or stale fact means `unknown`.
+```json
+{
+  "schema_version": 1, "name": "jp_default_v2", "country_code": "JP",
+  "legacy_compat": { "technical_decay": "need", "segment_fit": "fit", "reachability": "reach", "website_presence": "folded_into_need", "size": "size" },
+  "dimensions": {
+    "need":   { "cap": 40, "label": "Service need (web/IT absent, broken or neglected)" },
+    "fit":    { "cap": 25, "label": "Segment and region fit" },
+    "reach":  { "cap": 20, "label": "Reachability" },
+    "timing": { "cap": 10, "label": "Timing and momentum" },
+    "size":   { "cap": 5,  "label": "Size sweet spot" }
+  },
+  "rules": [
+    { "code":"N01","dim":"need","group":"web_state","label":"No website (verified)","test":{"fact":"web.status","eq":"no_site"},"points":40,"class":"web_check" },
+    { "code":"N02","dim":"need","group":"web_state","label":"Website dead","test":{"fact":"web.status","eq":"dead"},"points":38,"class":"web_check" },
+    { "code":"N03","dim":"need","group":"web_state","label":"Website parked / placeholder","test":{"fact":"web.status","eq":"parked"},"points":34,"class":"web_check" },
+    { "code":"N04","dim":"need","group":"web_state","label":"Social page only","test":{"fact":"web.status","eq":"social_only"},"points":32,"class":"web_check" },
+    { "code":"N05","dim":"need","group":"web_state","label":"Free-builder subdomain","test":{"fact":"web.site_kind","eq":"builder_subdomain"},"points":14,"class":"web_check" },
+    { "code":"N10","dim":"need","label":"No valid HTTPS","applies_if":{"fact":"web.status","eq":"has_site"},"test":{"fact":"site.https_failed","eq":true},"points":12,"class":"web_check" },
+    { "code":"N11","dim":"need","label":"Not mobile-friendly (no viewport)","applies_if":{"fact":"web.status","eq":"has_site"},"test":{"fact":"site.no_viewport","eq":true},"points":9,"class":"web_check" },
+    { "code":"N12","dim":"need","label":"Stale copyright year","applies_if":{"fact":"web.status","eq":"has_site"},"tiers":[{"test":{"fact":"site.copyright_age_years","gte":4},"points":7},{"test":{"fact":"site.copyright_age_years","gte":2},"points":3}],"class":"web_check" },
+    { "code":"N13","dim":"need","label":"End-of-life software visible","applies_if":{"fact":"web.status","eq":"has_site"},"test":{"fact":"site.eol_tech","exists":true},"points":9,"class":"web_check" },
+    { "code":"N14","dim":"need","label":"TLS certificate expiring within 30 days","applies_if":{"fact":"site.tls_present","eq":true},"test":{"fact":"site.tls_days_left","lte":30},"points":7,"class":"web_check" },
+    { "code":"N15","dim":"need","label":"Mail domain without SPF/DMARC","applies_if":{"fact":"dns.mx_present","eq":true},"test":{"fact":"dns.mail_unauth","eq":true},"points":5,"class":"web_check" },
+    { "code":"N16","dim":"need","label":"Legacy stack hints","applies_if":{"fact":"web.status","eq":"has_site"},"test":{"fact":"site.legacy_hints","eq":true},"points":6,"class":"web_check" },
+    { "code":"N17","dim":"need","label":"Thin website","applies_if":{"fact":"web.status","eq":"has_site"},"test":{"fact":"site.thin","eq":true},"points":5,"class":"web_check" },
+    { "code":"N18","dim":"need","label":"No basic security headers","applies_if":{"fact":"web.status","eq":"has_site"},"test":{"fact":"site.headers_missing","eq":true},"points":2,"class":"web_check" },
+
+    { "code":"F01","dim":"fit","group":"segment","label":"Primary segment","test":{"fact":"seg.primary","eq":true},"points":16 },
+    { "code":"F02","dim":"fit","group":"segment","label":"Secondary segment","test":{"fact":"seg.secondary","eq":true},"points":8 },
+    { "code":"F03","dim":"fit","group":"region","label":"Primary region","test":{"fact":"region.primary","eq":true},"points":6 },
+    { "code":"F04","dim":"fit","group":"region","label":"Secondary region","test":{"fact":"region.secondary","eq":true},"points":3 },
+    { "code":"F05","dim":"fit","label":"Active entity, independently corroborated","test":{"fact":"entity.active_verified","eq":true},"points":3,"class":"registry" },
+
+    { "code":"E01","dim":"reach","label":"Published business email (clear)","test":{"fact":"contact.email_clear","eq":true},"points":10,"class":"web_check" },
+    { "code":"E02","dim":"reach","label":"Business phone","test":{"fact":"contact.phone","eq":true},"points":5,"class":"map" },
+    { "code":"E03","dim":"reach","label":"Verified postal address","test":{"fact":"contact.postal_verified","eq":true},"points":3,"class":"registry" },
+    { "code":"E04","dim":"reach","label":"Contact form","test":{"fact":"contact.form","eq":true},"points":2,"class":"web_check" },
+
+    { "code":"T01","dim":"timing","group":"new_entity","label":"Registered ≤12 months ago","test":{"fact":"registry.new_entity_months","lte":12},"points":6,"class":"registry" },
+    { "code":"T02","dim":"timing","group":"new_entity","label":"Registered ≤24 months ago","test":{"fact":"registry.new_entity_months","lte":24},"points":3,"class":"registry" },
+    { "code":"T03","dim":"timing","label":"Digital subsidy within 24 months","test":{"fact":"subsidy.digital_months","lte":24},"points":3,"class":"registry" },
+    { "code":"T04","dim":"timing","label":"Fresh hiring signal","applies_if":{"fact":"web.status","eq":"has_site"},"test":{"fact":"hiring.fresh","eq":true},"points":2,"class":"hiring" },
+    { "code":"T05","dim":"timing","label":"Registry change ≤180 days","test":{"fact":"registry.change_days","lte":180},"points":1,"class":"registry" },
+
+    { "code":"S01","dim":"size","group":"size","label":"5–50 employees","test":{"fact":"size.employees","between":[5,50]},"points":5 },
+    { "code":"S02","dim":"size","group":"size","label":"51–150 employees","test":{"fact":"size.employees","between":[51,150]},"points":3 },
+    { "code":"S03","dim":"size","group":"size","label":"1–4 employees","test":{"fact":"size.employees","between":[1,4]},"points":3 }
+  ],
+  "gates": ["DNC","CLOSED_OR_DISSOLVED","INDUSTRY_BLOCKLIST","EMPLOYEES_OVER_300_OR_LISTED","EXISTING_CUSTOMER","REJECTED_WITHIN_365D"],
+  "penalties": [ { "code":"P01","label":"Contacted in last 90 days","test":{"fact":"outreach.days_since_last","lte":90},"points":-15 } ],
+  "freshness": { "classes": {
+      "web_check": {"grace_days":30,"expire_days":180,"floor":0.40},
+      "registry":  {"grace_days":360,"expire_days":720,"floor":0.50},
+      "map":       {"grace_days":180,"expire_days":540,"floor":0.50},
+      "hiring":    {"grace_days":14,"expire_days":90,"floor":0.30},
+      "operator":  {"grace_days":365,"expire_days":1095,"floor":0.70} } },
+  "unknown_policy": { "points": 0, "affects_confidence": true, "show_potential": true },
+  "tiers": [ {"code":"A","label":"Contact now","min":80}, {"code":"B","label":"Strong","min":60}, {"code":"C","label":"Nurture","min":40}, {"code":"D","label":"Park","min":0} ],
+  "min_confidence_for_AB": 0.60,
+  "queue_boost": [ { "test":{"fact":"web.status","eq":"no_site"}, "boost":5 } ],
+  "tech_eol": [ {"tech":"php","lt":"8.2"}, {"tech":"wordpress","lt":"6.6"}, {"tech":"jquery","lt":"3.5"}, {"tech":"bootstrap","lt":"4.0"} ]
+}
+```
+Dimension caps sum to 100 (validated).
+
+### 5.3 Evaluation algorithm (pure function, deterministic)
+1. **Gates.** Evaluate in order. Any failing gate sets `excluded={code,reason}`, `tier=X`, `total=null`; stop. Hide excluded prospects from queues (visible under an "Excluded" filter).
+2. **Rule status** per enabled rule: `not_applicable` (applies_if false) | `unknown` (required fact null, or its evidence older than the class `expire_days`) | `not_fired` | `fired`.
+3. **Decay** for `fired` rules whose `class` has a freshness class. With age in days = now − evidence `observed_at`: `mult = 1` if age ≤ grace; otherwise `1 − (1 − floor) × (age − grace) / (expire − grace)`; at age ≥ expire the rule becomes `unknown` (stale), never a penalty. `awarded = round2(base × mult)`. Rules without a class have no decay.
+4. **Exclusive groups**: within a `group`, only the highest awarded counts. Others show as `superseded`.
+5. `dimension.raw = Σ awarded`; `dimension.awarded = min(cap, raw)`; record `cap_applied`.
+6. `total = clamp(Σ dimension.awarded + Σ penalties, 0, 100)`, rounded to 2 dp.
+7. **Confidence** = `1 − unknown_points / applicable_points`. Points are rule base points; a group counts once at its max; tiered rules count at their max tier; `not_applicable` rules are excluded.
+8. **Potential** = `Σ_dim min(cap, awarded_dim + Σ unknown potentials in dim [group once])` + penalties. Unknown rules never reduce `total`.
+9. **Tier** = the first tier with `min ≤ total`. If the tier is A or B and `confidence < min_confidence_for_AB`, set `provisional=true` (shown as "A?"). When `provisional` and `potential ≥ B min`, set `lane='verify'`.
+10. `sort_key = total + Σ queue_boost`. The review queue sorts by lane, then tier, then `sort_key` desc.
+
+**Unknown rule (the "no silent penalty" guarantee).** An unknown fact contributes 0 points, lowers *confidence* (not score), appears in the breakdown with its `potential_points` and a `resolve_hint`, and creates a verification task. The score reflects known evidence only.
+
+### 5.4 Operator tuning (non-technical)
+The settings page edits dimension caps (must sum to 100), each rule's points and on/off switch, tier thresholds (strictly descending), `min_confidence_for_AB`, freshness classes, regions and segments, and queue boost.
+- Facts and tests are code and are not editable.
+- Every edit saves a new *draft* version. "Preview impact" re-scores ≤2,000 sampled prospects and shows a tier-movement matrix plus the 20 biggest movers.
+- Only `admin` can activate.
+- Activation sets `score_stale=true` for all prospects and enqueues a re-score. Old scores stay (`is_current=false`).
+- Zod validation rejects unknown fact keys and rule points above the dimension cap.
+
+### 5.5 Worked example (this must be a golden test)
+Evaluation date 2026-12-12. Prospect: ナカムラ精工株式会社 / Nakamura Seiko Co., Ltd., Higashiosaka (JP-27).
+- Website: `has_site`, own domain, last checked 2026-11-22 (20 days ago, within grace, multiplier 1.00). Served over http only; no viewport meta; "© 2019"; WordPress 4.9 generator meta; MX present but no SPF/DMARC; jQuery 1.7 and `.cgi` URLs; no security headers; 14 pages found; no TLS (N14 not applicable); no hiring page.
+- Segment `small_manufacturer` (primary); Osaka is a secondary region; registry active and corroborated.
+- `info@` published on /company with no refusal notice; phone from Overture (90 days old, within grace); address verified; contact form present.
+- gBizINFO lists an IT-subsidy record dated 2025-06-20 (540 days ago); registry assignment year 1987; employee count not reported.
+
+| Dim | Rules (points after decay) | Raw | Awarded |
+|---|---|---|---|
+| need (cap 40) | N10 12.00 + N11 9.00 + N12 7.00 + N13 9.00 + N15 5.00 + N16 6.00 + N18 2.00 | 50.00 | **40.00** (cap applied) |
+| fit (25) | F01 16 + F04 3 + F05 3 | 22.00 | **22.00** |
+| reach (20) | E01 10 + E02 5 + E03 3 + E04 2 | 20.00 | **20.00** |
+| timing (10) | T03: 3 × (1 − 0.5 × (540 − 360)/(720 − 360)) = 3 × 0.75 | 2.25 | **2.25** |
+| size (5) | S01–S03 unknown (potential 5) | 0.00 | **0.00** |
+
+- **total = 84.25** → tier **A** ("Contact now").
+- Applicable points: need 40 + 55 (site-quality rules excluding the not-applicable N14) = 95, fit 25, reach 20, timing 12, size 5, giving 157. Unknown points 5. **confidence = 1 − 5/157 = 0.97**, so `provisional=false`.
+- **potential = 89.25**. `sort_key = 84.25` (no boost).
+- The unknown list shows S01 (potential 5) with hint "Find employee count (company profile page or gBizINFO)".
+
+### 5.6 Score breakdown JSON contract (`lb_prospect_scores.breakdown`; the UI consumes exactly this)
+```ts
+export interface ScoreBreakdown {
+  schema_version: 1;
+  prospect_id: string;
+  config: { id: string; name: string; version: number; country_code: string };
+  computed_at: string;                                   // ISO-8601
+  excluded: null | { code: string; reason: { en: string; ja: string } };
+  gates: { code: string; passed: boolean; detail?: string }[];
+  total: number | null;                                  // 0..100, 2 dp; null if excluded
+  potential: number | null;
+  confidence: number;                                    // 0..1, 2 dp
+  tier: { code: 'A'|'B'|'C'|'D'|'X'; label: string; min: number | null; provisional: boolean; lane: 'normal'|'verify' };
+  dimensions: Array<{
+    key: 'need'|'fit'|'reach'|'timing'|'size'; label: string; cap: number;
+    raw: number; awarded: number; cap_applied: boolean;
+    rules: Array<{
+      code: string; label: string; group: string | null;
+      status: 'fired'|'not_fired'|'unknown'|'not_applicable'|'superseded'|'disabled';
+      base_points: number;                               // before decay; for unknown = potential
+      decay: null | { class: string; age_days: number; multiplier: number };
+      awarded: number;                                   // 0 unless fired; decayed, 2 dp
+      reason: { en: string; ja: string };
+      evidence: Array<{ kind: 'website_check'|'source_record'|'signal'|'operator'|'consent'; ref_id: string | null; url: string | null; observed_at: string; note?: string }>;
+      resolve_hint?: { en: string; ja: string };         // unknown rules only
+    }>;
+  }>;
+  penalties: Array<{ code: string; label: string; points: number; reason: { en: string; ja: string }; evidence: any[] }>;
+  top_reasons: Array<{ rule: string; awarded: number; reason: { en: string; ja: string } }>;   // ≤3, by awarded desc
+  unknowns: Array<{ rule: string; potential_points: number; resolve_hint: { en: string; ja: string } }>;
+  queue: { sort_key: number; boost: number };
+  inputs_hash: string;                                   // sha256 of canonical fact inputs + config version
+}
+```
+Example (trimmed to fired and unknown rules for the worked case; the real payload lists every enabled rule):
+```jsonc
+{ "schema_version":1, "config":{"name":"jp_default_v2","version":1,"country_code":"JP"}, "computed_at":"2026-12-12T03:00:00Z",
+  "excluded":null, "total":84.25, "potential":89.25, "confidence":0.97,
+  "tier":{"code":"A","label":"Contact now","min":80,"provisional":false,"lane":"normal"},
+  "dimensions":[
+    {"key":"need","cap":40,"raw":50.00,"awarded":40.00,"cap_applied":true,"rules":[
+      {"code":"N10","status":"fired","base_points":12,"decay":{"class":"web_check","age_days":20,"multiplier":1.00},"awarded":12.00,
+       "reason":{"en":"Website is served over http only (checked 2026-11-22).","ja":"ホームページが https で表示されません（2026-11-22確認）。"},
+       "evidence":[{"kind":"website_check","ref_id":"…","url":"http://nakamura-seiko.example.jp/","observed_at":"2026-11-22T01:10:00Z"}]} ]},
+    {"key":"timing","cap":10,"raw":2.25,"awarded":2.25,"cap_applied":false,"rules":[
+      {"code":"T03","status":"fired","base_points":3,"decay":{"class":"registry","age_days":540,"multiplier":0.75},"awarded":2.25,
+       "reason":{"en":"IT-introduction subsidy record dated 2025-06-20.","ja":"IT導入補助金の採択記録（2025-06-20）。"},"evidence":[{"kind":"source_record","ref_id":"…","url":null,"observed_at":"2025-06-20T00:00:00Z"}]} ]},
+    {"key":"size","cap":5,"raw":0,"awarded":0,"cap_applied":false,"rules":[
+      {"code":"S01","status":"unknown","base_points":5,"decay":null,"awarded":0,
+       "reason":{"en":"Employee count not reported.","ja":"従業員数が未取得です。"},"evidence":[],
+       "resolve_hint":{"en":"Check the company profile page or gBizINFO.","ja":"会社概要ページまたはgBizINFOで確認。"}} ]} ],
+  "unknowns":[{"rule":"S01","potential_points":5,"resolve_hint":{"en":"Check the company profile page or gBizINFO.","ja":"会社概要ページまたはgBizINFOで確認。"}}],
+  "queue":{"sort_key":84.25,"boost":0} }
+```
+
+---
+## 6. EMAIL AUTOMATION ARCHITECTURE
+
+### 6.1 Country email policy (config, versioned)
+```ts
+interface EmailPolicy {
+  policy_version: number;
+  cold_b2b_email: 'allowed_with_exception' | 'allowed_opt_out' | 'consent_required' | 'blocked';
+  allowed_bases: ('opt_in_explicit'|'business_card'|'existing_relationship'|'published_business_address'|'legitimate_interest_b2b')[];
+  automation_allowed: boolean;
+  footer_required: ('sender_name'|'sender_postal_address'|'optout_url'|'optout_email'|'optout_statement'|'complaints_contact'|'ad_identification')[];
+  consent_evidence_retention_days: number;        // design defaults, not legal minimums
+  tracking_defaults: { opens: boolean; clicks: boolean };
+  send_window: { days: number[]; ranges: [string, string][]; tz: string; holiday_calendar: string };
+}
+```
+| | JP | DE | US | Any new country (e.g. XK) |
+|---|---|---|---|---|
+| `cold_b2b_email` | allowed_with_exception | consent_required | allowed_opt_out | consent_required until reviewed |
+| `allowed_bases` | opt_in_explicit, business_card, existing_relationship, published_business_address | opt_in_explicit, existing_relationship | all, incl. legitimate_interest_b2b | opt_in_explicit |
+| `automation_allowed` | true (per-sequence opt-in) | false | true | false |
+| Footer | sender name, postal address, opt-out URL and email plus statement, complaints contact | + imprint (counsel) | postal address, opt-out, ad identification | counsel |
+| Evidence retention | 400 d after last send | 1,095 d | 730 d | 1,095 d |
+| Tracking defaults | opens off, clicks on | off/off | opens off, clicks on | off/off |
+| Window | Mon–Fri 09:30–17:00 Asia/Tokyo; skip JP holidays, Obon (Aug 13–16), Golden Week (Apr 29–May 5), year-end (Dec 29–Jan 3) | by counsel | by counsel | by counsel |
+
+**Outbound email is blocked for every country until `lb_country_profiles.legal_review` is filled** (reviewer, date, reference). Counsel review is recommended even for JP.
+
+### 6.2 Laws and how the system complies
+
+**Japan** (design inputs, verified from MIC and PPC materials 2026-12-12; re-verify in Stage 5)
+
+*Act on Regulation of Transmission of Specified Electronic Mail (特定電子メール法):*
+- Advertising email requires prior consent (opt-in).
+- Exceptions:
+  - the address was notified to the sender (e.g. business card);
+  - there is a transaction relationship;
+  - the recipient is an organisation, or an individual carrying on business, that publishes its own email address on the internet, unless a notice refusing such email is displayed with the address.
+- No re-sending after an opt-out.
+- Display duties:
+  - sender name and address;
+  - a statement of the opt-out right plus an opt-out email address or URL;
+  - a contact for complaints and inquiries (phone, email or URL).
+- Records showing consent or the exception basis must be kept for at least one month after the last send (longer after a corrective order).
+- Mail sent under the opt-in regime does not need the old "未承諾広告※" subject label.
+
+*Act on Specified Commercial Transactions (特商法):* its email-advertising limits target distance sales to consumers; B2B outreach is generally outside scope†.
+
+*APPI (個人情報保護法):*
+- Business contact data tied to an individual is personal information. Duties include:
+  - specifying and publishing the purpose of use;
+  - acquiring data properly;
+  - security control measures;
+  - handling disclosure, correction, cease-use and deletion requests;
+  - limits on third-party and cross-border provision;
+  - breach reporting.
+- **The 2026 amendment** (Act No. 56 of Reiwa 8, promulgated 2026-07-17; most provisions take effect within two years, some from 2027-01-17) adds:
+  - a ban on improper use and improper acquisition of "personal-related information" that can be used to reach specific individuals (phone numbers, email addresses, cookie IDs);
+  - an administrative surcharge regime;
+  - stronger enforcement powers.
+- **Design to the stricter regime now.** Calendar a re-check at 2027-01-17 and when the enforcement ordinances are issued (PPC: ppc.go.jp/personalinfo/legal/r8kaiseihogohou/).
+
+**Germany** (UWG §7(2) no. 3): email advertising needs prior express consent, including B2B. Only a narrow existing-customer exception exists (§7(3)). GDPR Art. 21 objection right applies. System behaviour: cold B2B is blocked; only `opt_in_explicit` or `existing_relationship`.
+
+**United States** (CAN-SPAM, which also covers B2B): no prior consent is needed, but the sender must:
+- use accurate headers and non-deceptive subjects;
+- identify the message as an ad where applicable;
+- include a valid postal address and a clear opt-out;
+- honour opt-outs (the statutory deadline is 10 business days; the system acts immediately);
+- not harvest addresses from sites that forbid it. State laws may add rules.
+
+*(DE and US summaries come from general knowledge; counsel must confirm before enabling.)*
+
+**Compliance mapping (JP)**
+| Duty | Control |
+|---|---|
+| Opt-in or exception | Gate G04/G05. Every enrollment and message references a `lb_consent_records` row. Basis must be in `policy.allowed_bases` ∩ `sequence.allowed_bases`. |
+| Published-address exception | Own-website evidence, role-based address, no refusal notice (detector §4.5), domain verified, evidence ≤180 days. Map-sourced emails can never qualify. |
+| Display duties | Footer builder auto-appends legal name, postal address, opt-out URL and email, opt-out statement, complaints contact. A sender identity cannot become `active` without them. Tests assert their presence in text and HTML. |
+| No re-send after opt-out | DNC insert is immediate and transactional. Gate at every stage plus the T3 trigger. |
+| Record keeping | Consent records are append-only and kept ≥400 days after the last send. The retention job never touches them earlier. |
+| APPI purpose and rights | Public page `/privacy/leadbot` (ja/en): purposes, data sources, retention, contact. Request form `/privacy/request` creates a `lb_privacy_requests` row with a 14-day internal due date. Erasure keeps a salted-hash DNC stub. |
+| Security measures | Role-based access, audit log, DB in a Japan region, secrets by reference, log scrubbing, audited exports only. |
+
+### 6.3 Consent capture and evidence
+| Basis | Created by | Evidence stored |
+|---|---|---|
+| `published_business_address` | Auto, by `lb.contacts` (§4.5) | `{kind:'own_website', url, fetched_at, excerpt≤200, text_hash, http_log_id, notice_check:{patterns, hit:false}}` |
+| `business_card` | Operator form "Add contact from business card" | `{kind:'business_card', exchanged_on, met_at, note, card_photo_ref?}` (the photo is optional, access-restricted, 12-month retention) |
+| `existing_relationship` | Operator links a CRM customer/quote | `{kind:'crm', lead_id, document_id}` |
+| `opt_in_explicit` | Public opt-in page `/optin/:token` or a recorded reply | `{kind:'form'|'email_reply', timestamp, text_hash, ip_hash?}` |
+| `legitimate_interest_b2b` | Only where the country policy lists it (US) | `{kind:'policy', rationale}` |
+
+Withdrawal sets `withdrawn_at`, adds DNC, stops enrollments and cancels scheduled messages in one transaction.
+
+### 6.4 Sequences, templates and personalisation
+- A sequence has steps (`email` or `letter`), `delay_business_days` ≥5 for follow-ups, a send window, caps, `allowed_bases`, tracking flags and the automation flag.
+- Seed `jp_site_gap_v1`: 2 steps (day 0 and +10 business days), human-reviewed.
+- Tokens are strictly derived from stored data: `{{business.name}}`, `{{business.city}}`, `{{business.segment_label}}`, `{{contact.salutation}}` (default "ご担当者様"; never guess a personal name), `{{observation.sentence}}` plus `{{observation.date}}`, `{{sender.*}}`, `{{optout_url}}`, `{{optout_email}}`, `{{privacy_url}}`.
+- `observation.sentence` comes from per-signal templates (JA and EN required), always factual and dated:
+  - WEB_NONE: 「貴社の公式ホームページを、公開情報の範囲（{{date}}時点）では見つけることができませんでした。」
+  - TLS_NO_HTTPS: 「ホームページが暗号化通信（https）で表示されない状態でした（{{date}}確認）。」
+  - MOBILE_NO_VIEWPORT: 「スマートフォン表示に最適化されていない可能性がありました（{{date}}確認）。」
+  - TLS_EXPIRING: 「SSL証明書の有効期限が{{days}}日後に迫っていました（{{date}}確認）。」
+- No LLM drafting in v1. Templates plus deterministic tokens keep every message explainable. Store `personalization_reasons` (rule/signal codes used) on each message.
+- Template lint:
+  - missing required tokens block approval;
+  - the footer cannot be removed;
+  - banned alarmist phrases block approval unless an admin overrides with a reason (JA: 脆弱性が見つかり, 危険, 至急, 今すぐ, ハッキング, 情報漏えいの恐れ; EN: vulnerable, hacked, urgent, critical, breach).
+
+Seed JA first-touch (the footer block is auto-appended):
+```
+件名: 【ご挨拶】{{business.name}}様のホームページについて（MIRAI Lab {{sender.name}}）
+{{contact.salutation}}
+突然のご連絡失礼いたします。{{sender.legal_name}}（MIRAI Lab）の{{sender.name}}と申します。中小企業様のホームページやシステムの整備をお手伝いしております。
+{{business.city}}の{{business.segment_label}}として{{business.name}}様を拝見しました。{{observation.sentence}}
+ご不要でしたら、このメールは破棄いただいて構いません。ご関心があれば、固定料金のお見積りをご案内します。
+{{sender.name}}
+――――――
+本メールは、貴社が公式サイトで公開されているお問い合わせ用メールアドレス宛にお送りしました。今後のご案内が不要な場合は {{optout_url}} または {{optout_email}} までご連絡ください（以後の送信を停止します）。
+掲載情報の誤りのご指摘・苦情・お問い合わせ: {{sender.complaints_contact}}
+送信者: {{sender.legal_name}}（{{sender.postal_address}}）　個人情報の取扱い: {{privacy_url}}
+```
+Also seed an English equivalent and a second template for health-check findings.
+
+### 6.5 Send-time rules and limits
+- Window per policy, evaluated in the country timezone; skip holidays.
+- Sender daily cap with warm-up: days 1–7 → 5/day, 8–14 → 10, 15–28 → 20, then ≤30 (hard max 50 unless an admin raises it).
+- One send per recipient domain per day. Minimum gap between sends is 7 min ± 3 min jitter.
+- Max 3 touches per contact per 90 days. One active enrollment per prospect. Stop on reply, unsubscribe, bounce or DNC.
+- Global kill switch (`email.kill_switch`).
+- Auto-pause the sender and raise an admin banner when hard bounces exceed 3% over the last 30 sends with ≥3 bounces, on any complaint, or when SPF/DKIM/DMARC checks fail.
+
+### 6.6 Transport and authentication
+- `EmailTransport` interface with adapters:
+  - `dry_run` (default; writes .eml files plus events);
+  - `smtp` (operator's own Google Workspace/Microsoft 365 mailbox via SMTP submission, plus IMAP for replies/bounces);
+  - `ses` (allowed only for sequences whose `allowed_bases` ⊆ {opt_in_explicit, business_card, existing_relationship}).
+- Reason: major ESPs, including AWS, prohibit sending unsolicited email to people who have not agreed to receive it. Check each provider's acceptable-use policy before enabling any transport.
+- Live sending requires `EMAIL_TRANSPORT=smtp|ses` AND `LEADBOT_ALLOW_LIVE_SEND=1`.
+- Sender identity must have SPF, DKIM and DMARC verified (DNS check, ≤7 days old) before `active`. Use a dedicated sending subdomain or mailbox.
+- Every message carries `List-Unsubscribe: <https://…/u/TOKEN>, <mailto:…>` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058).
+
+### 6.7 Tracking, replies, bounces, complaints
+- **Opens**: pixel off by default and never used for decisions or scoring. If enabled per sequence, flag machine opens (Apple Mail Privacy Protection, Gmail proxy, opens <5 s after send) as `is_machine`.
+- **Clicks**: links rewritten to `/r/{token}`. The token is HMAC-signed and redirects only to an allowlist (own domains plus the template's declared links). Prefetch/scanner clicks are flagged `is_machine` and excluded from stats.
+- **Replies**: IMAP poll every 2 min; match via In-Reply-To/References → `rfc_message_id`; never delete mail.
+  - classes: human_reply | auto_reply | out_of_office | unsubscribe_request | bounce_dsn | complaint;
+  - an unsubscribe request or an ambiguous negative adds DNC immediately, stops the enrollment and alerts the operator;
+  - a human reply stops the sequence, writes a CRM activity and moves the lead to the "Replied" Kanban column (or the nearest existing one);
+  - JA/EN keyword lists cover 配信停止, 不要, 送らないで, 今後の連絡, 迷惑, unsubscribe, remove me, stop.
+- **Bounces** (RFC 3464 DSN): 5.x.x hard → contact `invalid` plus DNC `hard_bounce` (address-level); 4.x.x soft → retry ≤2 over 48 h, then `failed`.
+- **Complaints** (feedback loops where available): address-level DNC plus an alert.
+
+### 6.8 Unsubscribe and opt-out
+- Public routes `GET /u/:token` (confirmation page in JA/EN, no login, masked address) and `POST /u/:token` (one-click). The token is `base64url(message_id.contact_id)` + HMAC-SHA256 with `UNSUB_HMAC_SECRET`. No expiry, no PII in the URL. CSRF-exempt. Rate-limited.
+- One transaction: insert DNC (email; optional domain), withdraw consent, stop enrollments, cancel scheduled messages, write `lb_audit_log` and `lb_message_events(unsubscribe)`. Idempotent.
+- `mailto:` opt-outs are read by the IMAP poller.
+
+### 6.9 The gate: `assertContactable(ctx)`
+One pure-plus-DB function. It runs at `enroll`, `draft`, `approve`, `schedule` and `pre_send`. The last one is transactional, with row locks on the message and enrollment. Each run writes `lb_gate_decisions` with every rule result and the consent record used.
+
+| Code | Rule |
+|---|---|
+| G01 | Country enabled, `legal_review` present, policy not `blocked` |
+| G02 | Sender `active`, SPF/DKIM/DMARC ok and ≤7 d old, kill switch off |
+| G03 | No DNC match (email, email_domain, domain, corp_id, prospect_id, hashed variants); contact `active` |
+| G04 | An active (not withdrawn) consent record whose basis ∈ policy ∩ sequence bases |
+| G05 | If basis=published_business_address: own-website evidence, role-based, not personal-name-like, no refusal notice, evidence ≤180 d (else re-verify first) |
+| G06 | Address valid, MX ok, not bounced |
+| G07 | Prospect `confirmed`, lead exists, tier ≠ X, domain verified when the email came from that domain |
+| G08 | Frequency: ≤max_touches_90d, one active enrollment per prospect, per-domain/day, sender daily cap, min gap |
+| G09 | Inside the send window and not a holiday |
+| G10 | Template approved and unchanged, tokens resolved, footer complete, lint passed (or an admin override recorded) |
+| G11 | Human approval (`approved_by`), or automation permitted (`sequence.auto_send` and `policy.automation_allowed`, and `followups_only` scope excludes step 1) |
+| G12 | `rendered_hash` equals the approved hash; idempotency on (enrollment_id, step_id) |
+
+Stages: enroll → G01, G03–G08; draft → G10; approve → G10–G12; schedule → G01–G03, G08, G09; pre_send → all.
+
+### 6.10 Audit and evidence
+- `lb_audit_log` covers settings, source enablement, config activation, merges, decisions, edits and automation toggles.
+- `lb_messages`, `lb_message_events`, `lb_gate_decisions` and consent records cover every send and every consent state.
+- "Evidence bundle" export per prospect (ZIP): messages (.eml), gate decisions, consent records, events and the score breakdown. Admin only, audited.
+
+### 6.11 Privacy requests
+- Workflow states: open → done/rejected.
+- Actions: disclose (JSON+CSV bundle), correct, cease use (DNC), delete (`lb_erase_subject`: remove contacts and personal fields; keep salted-hash DNC and a `prospect_id` DNC).
+- Overdue requests show on the dashboard.
+
+### 6.12 Letter channel
+A step with `channel='letter'` renders a PDF through Gotenberg (sender legal block, how to opt out by post or phone, no tracking). The operator prints and posts it, then marks it "posted". The send log records `channel='letter'`. The same DNC and gate rules apply, except G02/G06 (email-only).
+
+---
+## 7. UI SURFACES (inside the existing dashboard)
+Public routes: `/u/[token]`, `/r/[token]`, `/optin/[token]`, `/privacy/leadbot`, `/privacy/request`, `/bot`. No auth. Rate limited. No PII in URLs.
+
+Role matrix: `viewer` reads. `editor` reviews, confirms, edits fields, drafts, approves messages and enrolls. `admin` additionally approves terms, enables sources, activates scoring configs, edits sender identities, activates sequences, toggles automation and the kill switch, edits DNC, and handles privacy requests.
+
+| Surface | Route | Shows | Key actions |
+|---|---|---|---|
+| Overview | `/leadbot` | Active country, readiness checklist, queue counts, pause banners | Switch country |
+| Discovery queue | `/leadbot/discovery` | Runs per source (status, counts, errors); newly discovered prospects (status filter) | Start a run (region × segment × source), pause/resume, CSV import (licence required), open prospect |
+| Review-and-confirm queue | `/leadbot/review` | Cards sorted by lane, tier and sort_key; tier badge, confidence, top 3 reasons with evidence links, unknown→"how to verify" tasks, website status with deep links | Confirm (C), Reject (R, reason required), Snooze (S, date), Verify website manually, Merge duplicates, Edit field (locks it) |
+| Lead detail | `/leadbot/prospects/[id]` (and a "Lead Bot" panel on the CRM lead) | Tabs: Summary, **Provenance** (each field's source, fetched_at, licence, terms snapshot; source records), **Score** (dimension bars; rule list with reason, decay, evidence; unknowns with potential), Website (checks and findings), Contacts and consent (evidence, basis, DNC state), Timeline (activity plus sends) | Edit, add contact manually, verify, enroll, export evidence |
+| Campaign builder | `/leadbot/campaigns`, `/new`, `/[id]` | Wizard: (1) country and sender (pre-flight blockers), (2) audience filter with live count and "excluded by rule" breakdown, (3) steps and templates (token picker, live preview on 3 prospects, lint, footer preview), (4) rules (window, caps, tracking, automation toggle needs the typed sequence name plus acknowledgement), (5) review and activate (checklist) | Save, activate (admin), pause |
+| Send log | `/leadbot/sends` | Tabs: Review (pending), Scheduled, Sent, Suppressed/Failed. Row detail drawer: rendered message, headers, gate decision JSON, consent record, events timeline | Approve, edit (resets approval), reject, export bundle |
+| Source health | `/leadbot/sources` | Per source: status, last run, 7-day success rate, new/updated counts, freshness days, quota/budget used, error classes, circuit state, terms age and a "terms changed" flag, coverage probe | Review/approve terms, enable/pause, run now |
+| Settings | `/leadbot/settings` | Country selector and readiness, **scoring config editor** (§5.4), segments/regions, email policy (read-only, versioned), sender identities, DNC manager (search, import hashed, export), retention, kill switch, privacy requests | Per role |
+
+Stable API (route handlers; all authenticated, role-checked, Zod-validated):
+```
+GET/POST /api/leadbot/discovery/runs        GET /api/leadbot/discovery/summary
+GET /api/leadbot/prospects?status&tier&segment&region&q&cursor     GET/PATCH /api/leadbot/prospects/:id
+POST /api/leadbot/prospects/:id/decision    POST /api/leadbot/prospects/:id/verify-website    POST /api/leadbot/prospects/merge
+GET /api/leadbot/sources/health             POST /api/leadbot/sources/:id/{approve-terms|enable|pause|run}
+GET/POST /api/leadbot/scoring/configs       POST /api/leadbot/scoring/configs/:id/{preview|activate}
+GET/POST /api/leadbot/sequences             POST /api/leadbot/sequences/:id/{activate|pause|auto-send}
+POST /api/leadbot/enrollments               GET /api/leadbot/messages?status=       POST /api/leadbot/messages/:id/{approve|reject|edit|mark-posted}
+GET /api/leadbot/export/prospect/:id        GET/POST /api/leadbot/dnc     GET/POST /api/leadbot/privacy-requests
+```
+
+---
+## 8. STAGED EXECUTION PLAN
+
+**Standard verification (V)**, using the repo's real script names:
+`pnpm install --frozen-lockfile && pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
+When the schema changes, also run `pnpm db:generate` (expect no drift) and `pnpm db:migrate` against a scratch DB. Add the stage's E2E: `pnpm test:e2e <spec>`.
+
+**Handoff update (H)** after each stage: append a dated "Lead Bot — Stage N" section to the repo's handoff file (found in Stage 1; otherwise create `docs/HANDOFF.md`) with:
+- what changed and which files;
+- migrations and env vars;
+- how to run and seed;
+- a summary of test results;
+- deviations from this prompt, with reasons;
+- open questions;
+- preconditions for Stage N+1.
+
+### Stage 1 — Foundations, recon, schema, rails
+**Goal:** understand the repo and land the data model, country framework, RBAC, settings, audit and test harness.
+
+**Files:**
+- `docs/lead-bot/{README,ASSUMPTIONS}.md`, `docs/lead-bot/adr/ADR-001-layout.md`
+- `src/db/schema/leadbot.ts`, `drizzle/*_leadbot.sql`, `drizzle/*_leadbot_triggers.sql`
+- `src/lib/leadbot/{countries/{types,index,jp,de,us,xk}.ts,settings.ts,audit.ts,rbac.ts}`
+- `src/lib/leadbot/normalize/*.ts` (stubs)
+- `src/app/(dashboard)/leadbot/{layout,page}.tsx`, `src/app/(dashboard)/leadbot/settings/page.tsx`
+- `tests/leadbot/db/*.test.ts`, `tests/e2e/leadbot-settings.spec.ts`
+- `.env.example` (add `LEADBOT_ENABLED`, `LEADBOT_FIXTURE_MODE`, `LEADBOT_USER_AGENT`, `NTA_APP_ID`, `GBIZINFO_API_TOKEN`, `BRAVE_SEARCH_API_KEY`, `UNSUB_HMAC_SECRET`, `DNC_HASH_PEPPER`, `EMAIL_TRANSPORT=dry_run`, `LEADBOT_ALLOW_LIVE_SEND=0`, `SMTP_URL`, `IMAP_URL`)
+
+**Acceptance tests:**
+1. `ASSUMPTIONS.md` lists real paths and names for every item in §1's recon list, with none left as TBD.
+2. The migration applies to an empty DB and to a copy of the current schema; `db:generate` shows no drift; the previously passing test count is unchanged.
+3. Append-only: UPDATE/DELETE on `lb_audit_log`, `lb_message_events` and `lb_gate_decisions` raises. Updating `lb_consent_records.basis` raises; updating `withdrawn_at` works once.
+4. T3: for a message approved by a human with an active sender, setting `status='sending'` raises when a DNC row matches by email, by domain, by prospect_id, or by corp_id. It succeeds after the row is removed. It raises when the kill switch is on.
+5. CHECKs: a message cannot be `approved` without an approver or an automation sequence; `auto_send=true` requires the three ack fields; a sender cannot be `active` without legal_name, postal_address and SPF/DKIM/DMARC.
+6. Country profiles validate with Zod: JP `allowed_with_exception`; DE `consent_required`; US `allowed_opt_out`; XK `consent_required`. `isEmailEnabled('JP')` is false until `legal_review` is set.
+7. RBAC route matrix: viewer GET 200 and POST 403; editor cannot activate sources or automation (403); admin can; unauthenticated gets 401 or a redirect.
+8. Guard test (R10): fails if the literals `'JP'`, `'Japan'` or `jp_` appear under `src/lib/leadbot/**` outside `countries/` and tests.
+
+**UI-path test:** log in as admin → `/leadbot/settings` → choose JP → the readiness checklist shows sources 0 enabled, legal review missing, sender identity missing, scoring config none, kill switch off → switch to DE → banner "Email blocked until legal review" → reload and the choice persists.
+
+**Verify:** V + `pnpm test:e2e leadbot-settings`. **Handoff:** H.
+
+### Stage 2 — Source framework, Japan registries, resolver, discovery and source-health UI
+**Goal:** `politeFetch`, source registry with terms gating and circuit breakers, adapters (NTA bulk and Web-API, gBizINFO, MHLW open data, manual CSV), normalisers, the resolver (dedup and merge), and the discovery and source-health screens.
+
+**Files:**
+- `src/lib/leadbot/net/{politeFetch,robots,ssrf}.ts`
+- `src/lib/leadbot/sources/{registry,termsSnapshot,circuit}.ts`
+- `src/lib/leadbot/adapters/{ntaHoujin,gbizinfo,mhlwOpenData,manualCsv}.ts`
+- `src/lib/leadbot/countries/jp/{name,address,phone}.ts`
+- `src/lib/leadbot/resolve/{match,merge,segment}.ts`
+- `worker/.../lb.discover.ts`, `lb.resolve.ts`, `lb.identity.ts`
+- routes under `src/app/api/leadbot/{discovery,sources}`
+- UI pages `discovery`, `sources`
+- fixtures under `tests/fixtures/leadbot/{nta,gbizinfo,mhlw,csv}/` (hand-crafted from the official format docs if the network is unavailable; note this in ASSUMPTIONS)
+- JP source seed migration (R1–R4, D8, manual CSV, `needs_review`, evaluation JSON from §2.2)
+
+**Acceptance tests:**
+1. `politeFetch` (fake timers and a local server):
+   - a robots-disallowed URL is not requested and is logged `robots_allowed=false`;
+   - Crawl-delay is honoured;
+   - the 5 s per-host interval holds;
+   - 429 with Retry-After waits;
+   - max 3 attempts;
+   - the host is blocked after 5 failures;
+   - SSRF cases are rejected (10.0.0.1, 127.0.0.1, 169.254.169.254, a redirect to a private IP, `file:`, `ftp:`, port 8080).
+2. Running an adapter fails with `SOURCE_NOT_APPROVED` unless the source is `enabled` with an approved terms snapshot. Enabling requires an admin and an approved snapshot.
+3. NTA fixture (≥200 rows with kana, English names, closed and successor cases):
+   - the import creates N prospects;
+   - re-import is idempotent (0 new, 0 updated);
+   - a diff file with 3 changes updates exactly 3;
+   - a closure sets `operating_status='dissolved'` and `status='suppressed'`.
+4. gBizINFO fixture client: maps fields; handles 404, 429 and 5xx with backoff; the normalised payload never contains the representative name.
+5. MHLW fixture: clinic and dental rows get `segment='clinic'` with `segment_matched_by='mhlw_open_data'`, E.164 phones, and licence (`CC BY`) plus attribution on each source record.
+6. Normaliser golden tests (≥40 cases): legal-form variants (`株式会社`, `(株)`, `（有）`); full-width vs half-width; kyūjitai; long-vowel mark; `東京都新宿区西新宿２丁目８−１` equals `東京都新宿区西新宿2-8-1` after normalisation; phones `03-1234-5678`, `（03）1234-5678` and `+81 3 1234 5678` all become `+81312345678`; `https://www.Example.co.jp/` becomes `example.co.jp`.
+7. Dedup on a labelled fixture of 200 pairs (100 duplicates, 100 not): auto-merge precision ≥ 0.97; recall of merge plus candidates ≥ 0.85; **zero** auto-merges across different corp_ids.
+8. Merge: children re-pointed; field precedence follows source `priority`; locked fields persist; an audit row holds before/after; the unique corp index is never violated.
+9. `POST /api/leadbot/discovery/runs` as editor or admin queues a job and `GET` returns counts; as viewer it returns 403.
+10. `GET /api/leadbot/sources/health` returns last_run, success_rate_7d, freshness_days, circuit_state, terms_age_days and terms_changed. A changed terms hash flips the source to `needs_review`.
+
+**UI-path test (fixture mode):** admin → `/leadbot/sources` → open the NTA source → "Review terms" → approve → Enable → "Run now" → `/leadbot/discovery` shows progress then `created=N` → click a prospect → the Provenance drawer shows source, fetched_at and licence → the source card shows green "last run: just now".
+
+**Verify:** V + e2e. **Handoff:** H.
+
+### Stage 3 — Map/POI sources, domain discovery, website checks, contacts, signals
+**Goal:** Overture and OSM adapters, the domain ladder, the scanner wrapper, contact extraction with evidence and refusal detection, facts and signals, and the lead-detail provenance, website and contacts tabs.
+
+**Files:**
+- `src/lib/leadbot/adapters/{overture,osm}.ts`
+- `src/lib/leadbot/enrich/{domainLadder,siteCheck,contacts,noSolicitation,facts,signals}.ts`
+- `worker/.../lb.domain.ts`, `lb.sitecheck.ts`, `lb.contacts.ts`, `lb.signals.ts`
+- `src/app/(dashboard)/leadbot/prospects/[id]/**`
+- `src/app/bot/page.tsx`
+- fixtures: Overture Parquet sample (~500 rows), small OSM PBF, ≥12 HTML pages, a local fixture web server
+
+**Acceptance tests:**
+1. Overture fixture: categories map to segments; per-record `sources[]` and licence strings are kept; emails that are not role-based are dropped; the rest are stored with `found_via='map'` and `published_for_business=false`.
+2. OSM fixture: tags map to segments; the ODbL attribution is stored on each source record.
+3. Domain ladder: aggregator domains are never `primary_domain`; a page with name + phone is `verified`; name only is `unverified`; builder subdomains get `site_kind='builder_subdomain'`.
+4. `website_status` decision table (≥10 table-driven cases): `dead` needs ≥3 failures over ≥7 days on a verified domain; `parked`; `social_only`; `no_site` requires (a) and (b) as in §4.4; otherwise `unknown` with `suspected_no_site=true`.
+5. Scanner wrapper (the fixture server records requests): GET only, ≤6 pages, the bot User-Agent, no cookies sent, robots respected (a disallowed `/company` is not requested), no path outside the allowlist. The test fails on any POST.
+6. Contact extraction (≥12 pages): obfuscated emails decode; role-based vs personal classification is correct; `営業お断り`-style variants set `no_solicitation_notice` and insert DNC `email_domain` with reason `no_solicitation_notice`; excerpt ≤200 chars with a text_hash; a map-sourced email never creates a `published_business_address` consent.
+7. Consent auto-creation happens only when all §4.5 conditions hold, and never when evidence is older than 180 days or the notice flag is set.
+8. Facts and signals golden tests: copyright regex (years, ranges, `&copy;`), viewport, TLS days left, the EOL table, SPF/DMARC parsing, `mail_unauth`.
+9. Failure behaviour: NXDOMAIN gives `dns_fail` with the next attempt at +7 d; three failures over ≥7 d on a verified domain set `dead`; an unverified domain is never set `dead`.
+10. Enriching 500 mocked prospects finishes in <60 s on CI and respects concurrency caps.
+
+**UI-path test:** open a seeded prospect → the Website tab shows status, findings with evidence and timestamps → the Contacts tab shows an email with its evidence excerpt, URL and consent basis `published_business_address` → the Provenance tab lists sources with licences → click "Mark website verified manually" → the status updates, the field is locked and an audit row appears.
+
+**Verify:** V + e2e. **Handoff:** H.
+
+### Stage 4 — Scoring engine, review queue, confirm into CRM
+**Goal:** the scoring engine (§5), the config editor with preview and activation, `legacy_v1` parity, the review queue, and confirm-to-lead.
+
+**Files:**
+- `src/lib/leadbot/scoring/{engine,facts,conditions,decay,confidence,tiers,configSchema,legacyV1}.ts`
+- `worker/.../lb.score.ts`, `lb.queue.ts`
+- `src/app/(dashboard)/leadbot/review/**`, `settings/scoring/**`
+- confirm/promotion service
+- an adapter so the existing scoring module can delegate to the engine (public API unchanged)
+- `tests/leadbot/scoring/**`
+
+**Acceptance tests:**
+1. Purity: 200 random fact sets give byte-identical breakdown JSON on repeat runs; `inputs_hash` is stable.
+2. The §5.5 worked example reproduces exactly: total 84.25, need raw 50.00 capped to 40.00, timing 2.25, confidence 0.97, potential 89.25, tier A, provisional false.
+3. Decay table: web_check 20 d → 1.00; 45 d → 0.94; 180 d → unknown (stale); registry 540 d → 0.75; at exactly grace → 1.00; at exactly expire → unknown.
+4. Unknown policy: nulling every web fact makes the web rules unknown; the total excludes them; confidence <0.60 gives a provisional tier; `potential` includes the unknown potentials; the total with unknowns is ≥ the total with the same facts as `not_fired`.
+5. Caps, groups, penalties: exclusive group takes the max and marks others `superseded`; dimension cap sets `cap_applied`; the total is floored at 0.
+6. Gates: DNC, closed, blocklisted industry, >300 employees or listed, existing customer and rejected <365 d each yield tier X with a reason.
+7. Config validation: caps sum to 100; thresholds strictly descending; points ≤ cap; unknown fact keys are rejected; activation creates a new version, enqueues a re-score and keeps old scores.
+8. `legacy_v1` reproduces the existing module on ≥50 golden leads exported from the current implementation, with tolerance 0. If a legacy rule cannot be reproduced, record it in ASSUMPTIONS with a skipped test and `TODO(operator)`.
+9. Review queue API: sorts by lane, tier and `sort_key`; filters by tier, segment, region and confidence; keyset pagination; p95 <300 ms with 100k seeded prospects (assert via EXPLAIN that indexes are used).
+10. Confirm creates a `leads` row (default status, source `leadbot`, carries name, address, phone, tier and score), sets `lb_prospects.lead_id` and `status='confirmed'`, writes an activity "Confirmed from Lead Bot (score 84.25, tier A)", and stores `lb_review_decisions` with `score_id`. It is idempotent on double-click. Reject requires a reason code; snooze requires a date. Confirm is blocked when DNC applies.
+
+**UI-path test:** editor → `/leadbot/review` → the top card shows an A badge, confidence, 3 reasons with evidence links → press `C` → toast → the CRM Kanban has a new card with the tier badge → open the lead → the "Lead Bot" panel shows the breakdown and provenance. Then admin → scoring settings → change N01 40→36 → "Preview impact" shows tier movements → save draft → activate → prospects re-score and breakdowns show config version 2.
+
+**Verify:** V + e2e. **Handoff:** H.
+
+### Stage 5 — Email core: consent, DNC, gate, templates, sequences, review, dry-run, unsubscribe
+**Goal:** everything needed to draft, gate, review, approve and "send" (dry-run) compliant email, plus public opt-out and privacy pages.
+
+**Files:**
+- `src/lib/leadbot/email/{policy,gate,dnc,consent,templates,render,lint,footer,enroll,transport/dryRun}.ts`
+- `src/app/{u,r,optin,privacy}/**`
+- `src/app/(dashboard)/leadbot/{sends,campaigns}/**` (list/review views; the builder wizard comes in Stage 6)
+- seed templates (JA and EN)
+- `tests/leadbot/email/**`
+
+**Acceptance tests:**
+1. Gate unit tests: pass and fail cases for every G01–G12. Every call writes a `lb_gate_decisions` row with all rule results. Property test (fast-check, 1,000 random states): if any DNC match exists, `allowed=false` at every stage.
+2. DNC matching normalises case, `+tag`, IDN and subdomain forms; email, email_domain, domain, prospect_id and corp_id types all match; hashed entries match; the import hashes values; expiry works only for allowed reasons.
+3. Consent: creating `published_business_address` without evidence fails; withdrawal blocks sends; removing a basis from the policy blocks already-pending messages.
+4. Templates: a missing required token fails; banned phrases block approval unless an admin overrides with a reason; the JP footer always contains legal_name, postal address, opt-out URL, opt-out email, the opt-out statement and the complaints contact (regex assertions on both text and HTML).
+5. Rendering uses stored facts only; `personalization_reasons` lists rule/signal codes; no network or LLM call is made.
+6. Enrollment: only confirmed prospects with an active contact and a valid consent record; one active enrollment per prospect; step-1 drafts land in `pending_review`.
+7. Approval: approving sets approver, time and `approval_mode='human'`; editing after approval resets to `pending_review`; the automation path is blocked unless the sequence has `auto_send` with the ack, and `followups_only` never auto-sends step 1.
+8. The dry-run transport writes an .eml file and a `sent` event; headers include List-Unsubscribe and List-Unsubscribe-Post; Message-ID is unique.
+9. Unsubscribe: GET shows the confirmation; POST one-click with `List-Unsubscribe=One-Click` works; a tampered token returns 404 without leaking details; idempotent; one transaction (a fault-injection test shows full rollback); afterwards DNC exists, consent is withdrawn, enrollments are stopped and scheduled messages are cancelled.
+10. `/privacy/leadbot` and `/privacy/request` render in JA and EN; submitting creates `lb_privacy_requests` with `due_at = received_at + 14 d`.
+
+**UI-path test:** editor opens a confirmed prospect → "Add to campaign" → pick the sequence → the draft appears in Sends → Review → open it to see the rendered Japanese email, the lint result and the gate panel (all green) → Approve → admin runs the dry-run send → status `sent` with an .eml preview → open the unsubscribe link in a fresh browser context → confirm → the prospect shows "Do not contact (unsubscribed)" and the enrollment is stopped → re-enrolling is blocked with the reason shown.
+
+**Verify:** V + e2e. **Handoff:** H.
+
+### Stage 6 — Live transport, scheduler, feedback loop, campaign builder, automation, letters
+**Goal:** SMTP and IMAP adapters, the scheduler and send rules, bounce, reply and complaint processing, click tracking, the campaign-builder wizard, the automation opt-in, the letter channel, and auto-pause.
+
+**Files:**
+- `src/lib/leadbot/email/transport/{smtp,ses}.ts`
+- `src/lib/leadbot/email/{scheduler,imapPoller,bounces,replies,tracking,anomaly}.ts`
+- `worker/.../lb.send.ts`, `lb.imap.ts`
+- `src/app/(dashboard)/leadbot/campaigns/**` (wizard)
+- `src/lib/leadbot/letters/*` (Gotenberg)
+- fixtures: DSN/ARF samples, JA/EN replies, a local SMTP+IMAP test server in CI
+
+**Acceptance tests:**
+1. Live sending is impossible unless `EMAIL_TRANSPORT` is `smtp` or `ses` **and** `LEADBOT_ALLOW_LIVE_SEND=1`. A test asserts that the defaults cannot send.
+2. Scheduler (fake clock): respects window, JP holidays (fixtures for 2027-01-01 and Obon), warm-up caps, per-domain/day, gap jitter, daily cap.
+3. A DNC added between approval and send makes the pre_send gate set `suppressed` and log an event. Turning the kill switch on stops the queue within one tick.
+4. Bounce fixtures (5.1.1 hard, 4.2.2 soft, auto-reply, out-of-office): hard sets the contact `invalid` plus DNC `hard_bounce`; soft retries ≤2 then `failed`; the anomaly rule suspends the sender and shows a banner.
+5. Reply classification (JA/EN fixtures such as 配信停止してください, 不要です, "Please remove me", a polite "we will consider it", out-of-office): an unsubscribe request adds DNC immediately and stops the enrollment; a human reply stops the sequence, writes a CRM activity and moves the lead to the Replied column; an ambiguous negative suppresses and notifies.
+6. Click tracking redirects only to allowlisted destinations; a tampered token returns 404; prefetch is flagged `is_machine`. The pixel is off by default; when enabled, machine opens are flagged and excluded; opens never trigger automation (asserted).
+7. Campaign builder: pre-flight lists blockers (legal review, sender auth, unapproved templates, no steps); only an admin can activate; audience preview counts equal the gate outcomes including the excluded-by-rule breakdown.
+8. Automation opt-in: needs the typed sequence name plus the ack; default scope `followups_only`; audit logged; the DE profile cannot enable it; step 1 is never auto-sent in `followups_only`.
+9. Letters: the PDF (Gotenberg mocked in CI) contains the sender legal block and opt-out instruction and no tracking; the send log shows `channel='letter'` and becomes `sent` only after "mark posted".
+10. The SES adapter refuses sequences whose `allowed_bases` include `published_business_address`.
+
+**UI-path test:** admin → campaign wizard (JP) → pick a sender (2 blockers shown) → complete the identity → the audience preview shows counts and exclusion reasons → choose the seed template → preview 3 prospects → set window and caps → activate → Sends shows scheduled messages → drop a fixture reply into the test IMAP → within 2 min the log shows the reply, the enrollment is stopped and the lead moved; drop a fixture DSN → the contact is invalid and DNC exists.
+
+**Verify:** V + e2e. **Handoff:** H.
+
+### Stage 7 — Hardening, compliance ops, retention, full-path E2E, docs
+**Goal:** retention and privacy operations, security review, performance, the full-path E2E, and operator documentation.
+
+**Files:**
+- `src/lib/leadbot/ops/{retention,erase,evidenceExport,doctor}.ts`
+- `worker/.../lb.retention.ts`
+- `docs/lead-bot/{OPERATOR-GUIDE.ja.md,OPERATOR-GUIDE.en.md,RUNBOOK,COMPLIANCE,SOURCES,ADD-A-COUNTRY}.md`
+- `tests/e2e/leadbot-full-path.spec.ts`
+- `pnpm leadbot:doctor` script
+
+**Acceptance tests:**
+1. Retention (dry-run mode prints counts; idempotent): raw payloads and `lb_http_log` older than 90 d are purged; unconfirmed prospects idle >12 months are archived and their contacts erased; DNC and consent rows are never purged early; consent evidence is kept ≥400 d after the last send.
+2. Erasure: removes contacts and personal fields; leaves the salted-hash DNC and a `prospect_id` DNC; a disclosure export (JSON+CSV) is generated in <5 s; audit rows exist.
+3. The evidence bundle ZIP contains .eml, gate decisions, consent records, events, the breakdown and a checksum.
+4. Security: a route-matrix test enumerates every new route and asserts auth and role; CSRF on mutations (except the signed `/u` POST); public routes rate-limited (10/min/IP); no PII in URLs; a log-scrubber test proves secrets never appear in logs; 20 SSRF cases pass; HTML previews are sanitised.
+5. Performance: seed 100k prospects and 300k source records; review queue p95 <300 ms; the resolver handles ≥10k records/min on a dev laptop.
+6. Full path E2E (fixtures only) matches §10.
+7. Docs exist. The `ADD-A-COUNTRY` walkthrough is verified by a test that adds a throwaway country `ZZ` touching only `countries/zz.ts`, a seed and fixtures (the R10 guard stays green).
+8. `pnpm leadbot:doctor` prints PASS/FAIL for the 15 checks in §10.
+
+**UI-path test:** the full path of §10.
+
+**Verify:** V + `pnpm test:e2e leadbot-full-path` + `pnpm leadbot:doctor`. **Handoff:** H.
+
+---
+## 9. COMPLIANCE AND RISK
+
+| # | Risk | Type | Mitigation (where implemented) |
+|---|---|---|---|
+| 1 | Cold email without a valid basis under Japan's opt-in rule | Legal | Gate G04/G05; four allowed bases; published-address exception needs own-site evidence, role-based, no refusal notice, domain verified, ≤180 d; `legal_review` required before any send; DB trigger |
+| 2 | APPI incl. the 2026 amendment (contact data that can reach individuals, surcharges) | Legal / data | Minimisation (R8); purpose page; security measures; request workflow; retention jobs; hashed DNC stubs; no representative names stored; re-check at 2027-01-17 and when enforcement ordinances land |
+| 3 | Violating source terms or database rights | Legal | Terms snapshot plus admin approval per source; excluded list; robots; per-record licence and attribution; OSM-derived data kept internal (ODbL share-alike); no public export feature |
+| 4 | Copyright and scraping claims over site content | Legal | Store facts and ≤200-char evidence excerpts only; no page archiving; polite crawler with an opt-out page |
+| 5 | Over-claiming security findings (defamation, unfair competition, intrusion allegations) | Legal / reputational | Passive only (R2); dated factual wording; banned-phrase lint; findings phrased as observations; never probe third-party hosts |
+| 6 | Sensitive-attribute inference ("foreign-owned" segment) | Legal / ethical | Entity-level evidence only (R8); no name-based inference; no storage of any individual's nationality or ethnicity |
+| 7 | Prospect DB leak or breach | Data | Least-privilege roles; Japan-region DB with encryption at rest; secrets by reference; log scrubbing; audited exports only; rate-limited public routes |
+| 8 | Cross-border access by staff abroad and foreign processors | Data | DB hosted in Japan; no third-party provision; document processors (SMTP provider, search API) and review before adding any abroad |
+| 9 | Over-retention | Data | Retention job and settings (§6, Stage 7); consent evidence kept only as long as needed |
+| 10 | Data-subject requests missed | Data | `lb_privacy_requests` with 14-day due date; overdue widget |
+| 11 | Domain reputation damage / blocklisting | Deliverability | Own mailbox or subdomain; SPF/DKIM/DMARC required; warm-up caps; 1/domain/day; auto-pause on bounces or complaints; no purchased lists; no ESP whose policy bans unsolicited mail |
+| 12 | Emailing the wrong company (identity mismatch) | Deliverability / reputational | Domain verification rules (E1–E5); confidence gating; human review default |
+| 13 | Seen as spam in a small local business community | Reputational | Human review default; tiny volumes; keigo templates; clear sender identity; instant opt-out; letters as the primary channel for sensitive cases |
+| 14 | Wrong facts ("no website" when one exists) | Reputational | Verification ladder; `no_site` only after a search check or operator confirmation; dated statements; footer invites corrections |
+| 15 | Source or API changes (e.g. gBizINFO renewal, search-API shutdowns) | Operational | Versioned adapters; fixture contract tests; circuit breakers; source-health panel; terms-change detection |
+| 16 | Operator error (mass send, wrong filter) | Operational | Caps, review default, kill switch, audience preview, typed confirmation for automation, anomaly auto-pause |
+
+---
+## 10. DEFINITION OF DONE
+Working means this end-to-end story passes with **fixtures only**, in `tests/e2e/leadbot-full-path.spec.ts`, and is also demonstrable in dev:
+1. Admin selects JP. Approves the terms for NTA, gBizINFO, MHLW and Overture, enables them, and runs a pilot (default JP-13 × clinic). Businesses are discovered, normalised and deduplicated, and **every field shows its source, fetched_at and licence**.
+2. Enrichment runs: identity, domain ladder, website check (passive), contacts with evidence and refusal detection, facts and signals.
+3. A prospect with no verified website sits in the **verify** lane. After the operator records a search check, `web.status` becomes `no_site` with stored evidence.
+4. Scoring produces a breakdown matching §5.6. Unknowns are shown with potential and hints. Nothing is silently penalised.
+5. The editor confirms the prospect. A CRM lead is created with its tier badge, and the activity log records it.
+6. The admin sets a sender identity (legal name, postal address, SPF/DKIM/DMARC verified), records `legal_review`, builds and activates a campaign. The preview shows exactly who is excluded and why.
+7. A first email is drafted, passes the gate, is **approved by a human**, and is sent via dry-run (and via the local SMTP server in CI). Headers include one-click unsubscribe. The footer includes all legal fields.
+8. A simulated reply stops the sequence and moves the lead. A simulated bounce invalidates the contact and adds DNC. A one-click unsubscribe adds DNC. Re-enrolling is blocked, with the reason visible.
+9. The send log shows rendered content, the gate decision JSON, the consent record and the events. The evidence-bundle export contains all of it.
+10. `lb_audit_log` has entries for each admin action above.
+
+Measurable bars:
+- the dedup targets of Stage 2;
+- the scoring golden tests;
+- review queue p95 <300 ms at 100k prospects;
+- no live network or email in any test;
+- `pnpm lint`, `typecheck`, `test`, `build`, `test:e2e` and `leadbot:doctor` all green.
+
+`leadbot:doctor` (15 checks): migrations applied; triggers present; append-only enforced; at least one source approved and enabled; terms snapshots <180 days; legal review present for the active country; sender identity complete and authenticated; scoring config active; kill switch off; live-send flags default safe; DNC table reachable; unsubscribe route works; privacy pages render; retention job scheduled; R10 guard green.
+
+---
+## 11. QUESTIONS FOR THE OPERATOR (proceed with the stated defaults; none block Stages 1–4)
+1. **BLOCKER for live email:** what legal name or trade name and postal address will appear as the sender in footers? (Default: none; activation stays blocked.)
+2. Which mailbox and provider will send (Google Workspace or Microsoft 365), and on which sending subdomain? (Default: dry-run only.)
+3. Confirm the primary and secondary Japanese regions for fit scoring. (Default: Greater Tokyo primary; Osaka, Kyoto, Hyogo, Aichi and Fukuoka secondary.)
+4. Approve a small paid budget for Brave Search domain checks? (Default: ¥0, feature off; operator verification covers it.)
+5. Who holds the `admin` role, and who is the counsel or reviewer to record in `legal_review`? (Default: the two engineers admin; reviewer unset.)
+6. Which "other country" should get a real profile first? (Default: DE, US and XK ship as present-but-blocked until counsel review.)

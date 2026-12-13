@@ -1,0 +1,44 @@
+import type { Metadata } from 'next';
+import './globals.css';
+import { LocaleProvider } from '@/components/providers/LocaleProvider';
+import { MotionShell } from '@/components/providers/MotionShell';
+import { CommandPalette } from '@/components/chrome/CommandPalette';
+import { HorizonScrollRail } from '@/components/brand/HorizonScrollRail';
+import { AdminStoreProvider } from '@/components/admin/AdminStoreProvider';
+import { LeadBotStoreProvider } from '@/components/leadbot/LeadBotStoreProvider';
+import { baseMetadata } from '@/lib/config/seo';
+import { SEOHead } from '@/components/seo/SEOHead';
+
+export const metadata: Metadata = baseMetadata;
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html
+      lang="ja"
+      data-scroll-behavior="smooth"
+      className="font-sans antialiased"
+    >
+      <body
+        suppressHydrationWarning
+        className="font-sans antialiased bg-[#030916] text-[#0A1530] selection:bg-[#2A6BFF]/25"
+      >
+        <SEOHead path="/" />
+        <LocaleProvider>
+          <AdminStoreProvider>
+            <LeadBotStoreProvider>
+              <MotionShell>
+                <HorizonScrollRail />
+                {children}
+                <CommandPalette />
+              </MotionShell>
+            </LeadBotStoreProvider>
+          </AdminStoreProvider>
+        </LocaleProvider>
+      </body>
+    </html>
+  );
+}
