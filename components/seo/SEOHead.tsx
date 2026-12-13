@@ -19,6 +19,8 @@ export function SEOHead({ title, description, path, locale = 'ja' }: { title?: s
       <meta name="geo.placename" content="Tokyo" />
       <meta name="geo.position" content="35.6762;139.6503" />
       <meta httpEquiv="content-language" content={locale === 'ja' ? 'ja-JP' : 'en-US'} />
+      {/* Bing Site Verification */}
+      <meta name="msvalidate.01" content="AB9F287D18B39424B8FB1F9D7A80E5C6" />
       <link rel="canonical" href={fullUrl} />
       <link rel="alternate" href={fullUrl} hrefLang="ja-JP" />
       <link rel="alternate" href={fullUrl} hrefLang="en-US" />
