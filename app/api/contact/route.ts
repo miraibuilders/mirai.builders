@@ -1,7 +1,31 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, validateContactInput } from '@/lib/validation';
+import nodemailer from 'nodemailer';
 
 const contactRateLimitStore = new Map<string, number[]>();
+
+function getSmtpTransport() {
+  const smtpUrl = process.env.SMTP_URL;
+  if (!smtpUrl) return null;
+
+  // Parse SMTP_URL: smtp://user:pass@host:port?tls=false&requireTLS=true
+  const url = new URL(smtpUrl);
+  const user = decodeURIComponent(url.username);
+  const pass = decodeURIComponent(url.password);
+  const host = url.hostname;
+  const port = parseInt(url.port, 10) || 587;
+  const searchParams = url.searchParams;
+  const tls = searchParams.get('tls') === 'true';
+  const requireTLS = searchParams.get('requireTLS') === 'true';
+
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure: tls,
+    auth: { user, pass },
+    ...(requireTLS && { requireTLS }),
+  });
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -44,6 +68,53 @@ export async function POST(req: NextRequest) {
     }
 
     const ticketId = `MR-${Date.now().toString(36).toUpperCase()}`;
+    const { name, company, email, phone, topics, message, preferredLanguage } =
+      validation.data;
+
+    const smtpTransport = getSmtpTransport();
+    const contactTo = process.env.CONTACT_TO || 'contact@mirai.builders';
+    const contactFrom = process.env.CONTACT_FROM || 'Mirai Builders <contact@mirai.builders>';
+
+    if (smtpTransport) {
+      const subject =
+        preferredLanguage === 'en'
+          ? `[MIRAI Lab] New inquiry from ${company || name} — Ticket ${ticketId}`
+          : `[MIRAI Lab] お問い合わせ — ${company || name} 様 — チケット ${ticketId}`;
+
+      const bodyText =
+        preferredLanguage === 'en'
+          ? `New contact form submission
+Ticket: ${ticketId}
+Company: ${company || '(not provided)'}
+Name: ${name}
+Email: ${email}
+Phone: ${phone || '(not provided)'}
+Topics: ${topics.join(', ')}
+Preferred language: English
+
+Message:
+${message}`
+
+          : `お問い合わせフォームより新しいお問い合わせを受け付けました
+チケット: ${ticketId}
+会社名: ${company || '(未記入)'}
+お名前: ${name}
+メールアドレス: ${email}
+電話番号: ${phone || '(未記入)'}
+ご相談テーマ: ${topics.join('、')}
+返信言語: 日本語
+
+メッセージ:
+${message}`;
+
+      await smtpTransport.sendMail({
+        from: contactFrom,
+        to: contactTo,
+        subject,
+        text: bodyText,
+        replyTo: email,
+      });
+    }
 
     return NextResponse.json(
       {
