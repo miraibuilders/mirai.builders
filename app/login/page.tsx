@@ -22,22 +22,23 @@ function LoginFormContent() {
   const rawNext = searchParams.get('next') || '/dashboard';
   const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
 
-  const completeLogin = (
+  const completeLogin = async (
     targetEmail: string,
     targetPassword: string,
     forcedRole?: 'admin' | 'editor' | 'viewer'
   ) => {
     setError('');
     setPending(true);
-    window.setTimeout(() => {
-      const ok = login(targetEmail, targetPassword, forcedRole);
-      setPending(false);
+    try {
+      const ok = await login(targetEmail, targetPassword, forcedRole);
       if (!ok) {
         setError('メールアドレスまたはパスワードが正しくありません。');
         return;
       }
       router.push(safeNext);
-    }, 220);
+    } finally {
+      setPending(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {

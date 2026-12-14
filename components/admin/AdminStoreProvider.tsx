@@ -17,6 +17,7 @@ import type {
 } from '@/lib/admin/types';
 import { createInitialAdminState, DEMO_USERS } from '@/lib/admin/seed';
 import { computeLeadTier, generateSlug, normalizeDncValue } from '@/lib/admin/math';
+import { authClient } from '@/lib/auth-client';
 
 const STATE_KEY = 'mirai_admin_state_v1';
 const USER_KEY = 'mirai_admin_user_v1';
@@ -35,8 +36,8 @@ interface AdminStoreContextValue {
   hydrated: boolean;
   user: AdminUser | null;
   state: AdminWorkspaceState;
-  login: (email: string, password: string, forcedRole?: 'admin' | 'editor' | 'viewer') => boolean;
-  logout: () => void;
+  login: (email: string, password: string, forcedRole?: 'admin' | 'editor' | 'viewer') => Promise<boolean>;
+  logout: () => Promise<void>;
   switchRole: (role: AdminRole) => void;
   createLead: (input: Omit<Lead, 'id' | 'score' | 'tier' | 'scanStatus' | 'lastScannedAt' | 'scanSummary' | 'detailBrief' | 'activities'> & { score?: number }) => Lead;
   updateLead: (id: string, patch: Partial<Lead>) => void;
@@ -78,6 +79,20 @@ function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+function sessionToUser(raw: any): AdminUser | null {
+  const u = raw?.user ?? raw;
+  if (!u?.email) return null;
+  const role = ((u.role as string) || 'viewer') as AdminRole;
+  const safeRole: AdminRole = role === 'admin' || role === 'editor' || role === 'viewer' ? role : 'viewer';
+  return {
+    id: u.id || u.email,
+    name: u.name || u.email,
+    email: u.email,
+    role: safeRole,
+    title: safeRole === 'admin' ? 'Administrator' : safeRole === 'editor' ? 'Operator' : 'Viewer',
+  };
+}
+
 export function AdminStoreProvider({ children }: { children: React.ReactNode }) {
   const [hydrated, setHydrated] = useState(false);
   const [user, setUser] = useState<AdminUser | null>(null);
@@ -86,12 +101,9 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
   const toastTimers = useRef<Map<string, number>>(new Map());
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
+    let cancelled = false;
+    (async () => {
       try {
-        const savedUser = window.localStorage.getItem(USER_KEY);
-        if (savedUser) {
-          setUser(JSON.parse(savedUser) as AdminUser);
-        }
         const savedState = window.localStorage.getItem(STATE_KEY);
         if (savedState) {
           const parsed = JSON.parse(savedState) as AdminWorkspaceState;
@@ -100,11 +112,35 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           }
         }
       } catch {
-        // Ignore malformed local storage
+        // ignore malformed local state
       }
-      setHydrated(true);
-    }, 0);
-    return () => window.clearTimeout(t);
+
+      try {
+        const res = await authClient.getSession();
+        const sessionUser = sessionToUser((res as any)?.data ?? res);
+        if (!cancelled && sessionUser) {
+          setUser(sessionUser);
+          try {
+            window.localStorage.setItem(USER_KEY, JSON.stringify(sessionUser));
+          } catch {}
+        } else {
+          // fallback to local preview user (keeps demo workspace usable)
+          try {
+            const savedUser = window.localStorage.getItem(USER_KEY);
+            if (!cancelled && savedUser) setUser(JSON.parse(savedUser) as AdminUser);
+          } catch {}
+        }
+      } catch {
+        try {
+          const savedUser = window.localStorage.getItem(USER_KEY);
+          if (!cancelled && savedUser) setUser(JSON.parse(savedUser) as AdminUser);
+        } catch {}
+      }
+      if (!cancelled) setHydrated(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -162,31 +198,37 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const login = useCallback(
-    (email: string, password: string, forcedRole?: 'admin' | 'editor' | 'viewer'): boolean => {
+    async (email: string, password: string, forcedRole?: 'admin' | 'editor' | 'viewer'): Promise<boolean> => {
       if (forcedRole) {
         persistUser(DEMO_USERS[forcedRole]);
         return true;
       }
-      const trimmedEmail = email.trim().toLowerCase();
-      if (!trimmedEmail.includes('@') || password.trim().length < 4) {
+      try {
+        const res = await authClient.signIn.email({ email: email.trim(), password });
+        const err = (res as any)?.error;
+        if (err) return false;
+        const session = await authClient.getSession();
+        const sessionUser = sessionToUser((session as any)?.data ?? session);
+        if (sessionUser) {
+          persistUser(sessionUser);
+          return true;
+        }
+        // Signed in but session shape unexpected; keep a minimal local user.
+        persistUser({ id: email, name: email, email, role: 'admin', title: 'Administrator' });
+        return true;
+      } catch {
         return false;
       }
-      if (trimmedEmail === 'invalid@mirailab.jp' || password === 'wrong') {
-        return false;
-      }
-      const matched =
-        trimmedEmail.includes('editor')
-          ? DEMO_USERS.editor
-          : trimmedEmail.includes('viewer')
-            ? DEMO_USERS.viewer
-            : { ...DEMO_USERS.admin, email: trimmedEmail };
-      persistUser(matched);
-      return true;
     },
     [persistUser]
   );
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    try {
+      await authClient.signOut();
+    } catch {
+      // ignore
+    }
     persistUser(null);
   }, [persistUser]);
 

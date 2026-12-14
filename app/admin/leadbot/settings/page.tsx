@@ -629,8 +629,8 @@ export default function LeadBotSettingsPage() {
               />
               <Button
                 variant="primary"
-                onClick={() => {
-                  const res = addDncHash(country, dncKind, dncVal, dncReason);
+                onClick={async () => {
+                  const res = await addDncHash(country, dncKind, dncVal, dncReason);
                   if (res.ok) {
                     setDncVal('');
                     setDncReason('');

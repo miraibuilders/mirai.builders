@@ -133,13 +133,15 @@ export default function DiscoveryPage() {
       return { businessName, websiteUrl, segment: seg, region: reg, email };
     }).filter((r) => r.businessName.length > 0);
 
-    const res = importCsvProspects(parsed, licence, provenanceNote);
-    if (!res.ok) {
-      setCsvError(res.error ?? 'Import failed');
-      return;
-    }
-    setCsvError('');
-    setProvenanceNote('');
+    void (async () => {
+      const res = await importCsvProspects(parsed, licence, provenanceNote);
+      if (!res.ok) {
+        setCsvError(res.error ?? 'Import failed');
+        return;
+      }
+      setCsvError('');
+      setProvenanceNote('');
+    })();
   };
 
   return (

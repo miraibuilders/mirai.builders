@@ -29,7 +29,7 @@ export default function PrivacyRequestPage() {
   const [submitted, setSubmitted] = useState<PrivacyRequest | null>(null);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!organizationName.trim() || !contactEmail.includes('@') || !details.trim()) {
       setError(
@@ -39,16 +39,20 @@ export default function PrivacyRequestPage() {
       );
       return;
     }
-    const created = submitPrivacyRequest({
-      country,
-      requestType,
-      organizationName,
-      contactEmail,
-      corporateNumber,
-      details,
-    });
-    setError('');
-    setSubmitted(created);
+    try {
+      const created = await submitPrivacyRequest({
+        country,
+        requestType,
+        organizationName,
+        contactEmail,
+        corporateNumber,
+        details,
+      });
+      setError('');
+      setSubmitted(created as any);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to submit request');
+    }
   };
 
   return (

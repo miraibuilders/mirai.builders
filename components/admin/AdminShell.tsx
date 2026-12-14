@@ -221,8 +221,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       label: 'Sign out',
       run: () => {
         setPaletteOpen(false);
-        logout();
-        router.push('/login');
+        void logout().then(() => router.push('/login'));
       },
     });
     return [...actions, ...navCommands];
@@ -525,8 +524,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                       type="button"
                       onClick={() => {
                         setAccountOpen(false);
-                        logout();
-                        router.push('/login');
+                        void logout().then(() => router.push('/login'));
                       }}
                       className="flex items-center gap-2 w-full rounded-lg px-2.5 py-2 text-xs font-medium text-rose-700 hover:bg-rose-50 cursor-pointer"
                     >

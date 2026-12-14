@@ -134,9 +134,9 @@ function AddContactManualForm({
 
   if (!editable) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = addManualContact(prospect.id, email, roleTitle, evidenceUrl, excerpt);
+    const res = await addManualContact(prospect.id, email, roleTitle, evidenceUrl, excerpt);
     if (!res.ok) {
       setError(res.error ?? 'Could not add contact');
       return;
@@ -798,8 +798,8 @@ export default function LeadBotProspectDetailPage({
             <Button
               variant="primary"
               disabled={!selectedCampaignId}
-              onClick={() => {
-                const res = enrollProspectInCampaign(prospect.id, selectedCampaignId);
+              onClick={async () => {
+                const res = await enrollProspectInCampaign(prospect.id, selectedCampaignId);
                 if (!res.ok) {
                   setEnrollError(res.error ?? 'Could not enroll');
                   return;

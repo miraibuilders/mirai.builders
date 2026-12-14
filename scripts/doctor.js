@@ -12,12 +12,12 @@ import {
 } from '../db/schema/leadbot';
 import { eq, and, sql } from 'drizzle-orm';
 
-const CHECKS: { name: string; fn: () => Promise<boolean>; detail?: string }[] = [];
+const CHECKS = [];
 
 async function checkMigrationsApplied() {
   try {
     const tables = await db.execute(sql`SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public'`);
-    const count = parseInt((tables.rows as any[])[0].count, 10);
+    const count = parseInt(tables.rows[0].count, 10);
     return count > 20; // We expect 20+ lb_* tables
   } catch {
     return false;
@@ -27,7 +27,7 @@ async function checkMigrationsApplied() {
 async function checkTriggersPresent() {
   try {
     const triggers = await db.execute(sql`SELECT count(*) FROM pg_trigger WHERE tgname LIKE 'lb_%'`);
-    return parseInt((triggers.rows as any[])[0].count, 10) > 0;
+    return parseInt(triggers.rows[0].count, 10) > 0;
   } catch {
     return false;
   }
@@ -53,7 +53,7 @@ async function checkTermsSnapshots() {
     const snapshots = await db.execute(sql`
       SELECT count(*) FROM lb_source_terms_snapshots WHERE fetched_at > ${cutoff}
     `);
-    return parseInt((snapshots.rows as any[])[0].count, 10) > 0;
+    return parseInt(snapshots.rows[0].count, 10) > 0;
   } catch {
     return false;
   }
@@ -62,7 +62,7 @@ async function checkTermsSnapshots() {
 async function checkLegalReview() {
   try {
     const profiles = await db.select().from(lbCountryProfiles);
-    const jp = profiles.find((p: any) => p.countryCode === 'JP');
+    const jp = profiles.find((p) => p.countryCode === 'JP');
     return jp?.legalReview && Object.keys(jp.legalReview).length > 0;
   } catch {
     return false;
@@ -135,7 +135,7 @@ async function runDoctor() {
   console.log('║   MIRAI Lab Lead Bot - Doctor Check (§10)        ║');
   console.log('╚═══════════════════════════════════════════════════╝\n');
 
-  const results: { name: string; passed: boolean; detail?: string }[] = [];
+  const results = [];
 
   const checks = [
     { name: 'Migrations applied', fn: checkMigrationsApplied },
