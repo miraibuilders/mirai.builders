@@ -19,11 +19,8 @@ export function PublicFrame({
   return (
     <div className="min-h-screen bg-[#F5F8FD] text-[#0A1530] flex flex-col">
       <header className="h-16 bg-[#040C1E] text-white border-b border-white/10 px-4 sm:px-8 flex items-center justify-between">
-        <Link href="/" className="inline-flex items-center gap-2.5">
-          <HorizonSymbol className="w-6 h-3.5 shrink-0" />
-          <span className="font-display text-sm font-semibold tracking-[0.14em] uppercase">
-            MIRAI Lab
-          </span>
+        <Link href="/" className="inline-flex items-center">
+          <HorizonSymbol className="h-6" surface="dark" />
         </Link>
 
         <div className="flex items-center gap-3">

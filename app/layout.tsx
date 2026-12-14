@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { LocaleProvider } from '@/components/providers/LocaleProvider';
 import { MotionShell } from '@/components/providers/MotionShell';
@@ -12,6 +12,13 @@ import { baseMetadata } from '@/lib/config/seo';
 import { SEOHead } from '@/components/seo/SEOHead';
 
 export const metadata: Metadata = baseMetadata;
+
+export const viewport: Viewport = {
+  themeColor: [
+    { color: '#2A6BFF', media: '(prefers-color-scheme: light)' },
+    { color: '#030916', media: '(prefers-color-scheme: dark)' },
+  ],
+};
 
 export default function RootLayout({
   children,

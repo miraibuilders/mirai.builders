@@ -1,6 +1,23 @@
 import { Metadata } from 'next';
 import { SITE_CONFIG } from '@/lib/config/site';
 
+const faviconSizes = [16, 32, 48, 64, 96, 180, 192, 512] as const;
+
+const faviconLinks = faviconSizes.flatMap((size) => [
+  {
+    url: `/favicon-dark-${size}.png`,
+    sizes: `${size}x${size}`,
+    type: 'image/png',
+    media: '(prefers-color-scheme: light)',
+  },
+  {
+    url: `/favicon-light-${size}.png`,
+    sizes: `${size}x${size}`,
+    type: 'image/png',
+    media: '(prefers-color-scheme: dark)',
+  },
+]);
+
 export const baseMetadata: Metadata = {
   metadataBase: new URL(SITE_CONFIG.url),
   title: {
@@ -57,6 +74,20 @@ export const baseMetadata: Metadata = {
     address: false,
     telephone: false,
   },
+  manifest: '/api/manifest',
+  icons: {
+    icon: [{ url: '/favicon.ico', sizes: 'any' }, ...faviconLinks],
+    shortcut: '/favicon.ico',
+    apple: [
+      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+      {
+        url: '/apple-touch-icon-light.png',
+        sizes: '180x180',
+        type: 'image/png',
+        media: '(prefers-color-scheme: dark)',
+      },
+    ],
+  },
 };
 
 export function jsonLdOrganization() {
@@ -66,7 +97,7 @@ export function jsonLdOrganization() {
     '@id': `${SITE_CONFIG.url}#organization`,
     name: 'MIRAI Lab',
     url: SITE_CONFIG.url,
-    logo: `${SITE_CONFIG.url}/icon.svg`,
+    logo: `${SITE_CONFIG.url}/favicon-dark.png`,
     image: `${SITE_CONFIG.url}/api/og?title=MIRAI%20Lab`,
     description: SITE_CONFIG.description,
     email: 'privacy@mirailab.jp',

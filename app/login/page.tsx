@@ -7,14 +7,13 @@ import { ArrowLeft, ArrowRight, FileText, ShieldCheck, Sparkles, Users } from 'l
 import { HorizonSymbol } from '@/components/brand/HorizonMark';
 import { useAdminStore } from '@/components/admin/AdminStoreProvider';
 import { Banner, Button, FormField, Input } from '@/components/admin/ui';
-import { DEMO_USERS } from '@/lib/admin/seed';
 
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user, login } = useAdminStore();
 
-  const [email, setEmail] = useState(DEMO_USERS.admin.email);
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('mirai-demo-2026');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -22,15 +21,11 @@ function LoginFormContent() {
   const rawNext = searchParams.get('next') || '/dashboard';
   const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
 
-  const completeLogin = async (
-    targetEmail: string,
-    targetPassword: string,
-    forcedRole?: 'admin' | 'editor' | 'viewer'
-  ) => {
+  const completeLogin = async (targetEmail: string, targetPassword: string) => {
     setError('');
     setPending(true);
     try {
-      const ok = await login(targetEmail, targetPassword, forcedRole);
+      const ok = await login(targetEmail, targetPassword);
       if (!ok) {
         setError('メールアドレスまたはパスワードが正しくありません。');
         return;
@@ -43,7 +38,7 @@ function LoginFormContent() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    completeLogin(email, password);
+    void completeLogin(email, password);
   };
 
   return (
@@ -70,11 +65,8 @@ function LoginFormContent() {
         />
 
         <div className="relative z-10 flex items-center justify-between">
-          <Link href="/" className="inline-flex items-center gap-2.5">
-            <HorizonSymbol className="w-7 h-4" />
-            <span className="font-display text-sm font-semibold tracking-[0.16em] uppercase text-white">
-              MIRAI LAB
-            </span>
+          <Link href="/" className="inline-flex items-center">
+            <HorizonSymbol className="h-7" surface="dark" />
           </Link>
           <Link
             href="/"
@@ -188,27 +180,6 @@ function LoginFormContent() {
             </Button>
           </form>
 
-          {/* Instant Role Preview Buttons */}
-          <div className="rounded-xl border border-[#D7E3F7] bg-white/75 p-4 space-y-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-[#5B6B86]">
-              Quick preview by role
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {(['admin', 'editor', 'viewer'] as const).map((r) => (
-                <button
-                  key={r}
-                  type="button"
-                  onClick={() => completeLogin(DEMO_USERS[r].email, 'mirai-demo-2026', r)}
-                  className="ui-button flex flex-col items-start rounded-lg border border-[#C9D8F5] bg-white hover:border-[#2A6BFF] hover:bg-[#F5F8FD] px-3 py-2 text-left cursor-pointer"
-                >
-                  <span className="text-xs font-semibold text-[#0A1530] capitalize">{r}</span>
-                  <span className="text-[10px] text-[#5B6B86] truncate w-full">
-                    {r === 'admin' ? 'Full access' : r === 'editor' ? 'CRM & CMS' : 'Read only'}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
         </div>
       </section>
     </main>

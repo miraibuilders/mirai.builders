@@ -1,25 +1,41 @@
 import React from 'react';
+import Image from 'next/image';
 
-export function HorizonSymbol({ className = 'w-6 h-4' }: { className?: string }) {
+export function HorizonSymbol({
+  className = 'h-6',
+  surface = 'dark',
+}: {
+  className?: string;
+  surface?: 'dark' | 'light';
+}) {
+  const darkLogoVisible = surface === 'light';
+
   return (
-    <svg
-      viewBox="0 0 28 16"
-      fill="none"
-      aria-hidden="true"
-      className={className}
+    <span
+      role="img"
+      aria-label="MIRAI Lab"
+      className={`relative inline-block shrink-0 ${className}`}
+      style={{ aspectRatio: '1282 / 239' }}
     >
-      <line
-        x1="2"
-        y1="10"
-        x2="26"
-        y2="10"
-        stroke="#269AD9"
-        strokeWidth="1.5"
-        strokeLinecap="round"
+      <Image
+        src="/logo-dark.png"
+        alt=""
+        width={1282}
+        height={239}
+        className={`absolute inset-0 h-full w-full object-contain object-left transition-opacity duration-300 ${
+          darkLogoVisible ? 'opacity-100' : 'opacity-0'
+        }`}
       />
-      <circle cx="14" cy="10" r="3" fill="#2A6BFF" />
-      <circle cx="14" cy="10" r="1.4" fill="#F5F8FD" />
-    </svg>
+      <Image
+        src="/logo-light.png"
+        alt=""
+        width={1282}
+        height={239}
+        className={`absolute inset-0 h-full w-full object-contain object-left transition-opacity duration-300 ${
+          darkLogoVisible ? 'opacity-0' : 'opacity-100'
+        }`}
+      />
+    </span>
   );
 }
 

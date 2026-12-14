@@ -92,7 +92,7 @@ interface CommandEntry {
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { hydrated, user, state, logout, switchRole, resetDemoData } = useAdminStore();
+  const { hydrated, user, state, logout, resetDemoData } = useAdminStore();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -277,15 +277,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           onClick={onNavigate}
           className="inline-flex items-center gap-2.5 min-w-0"
         >
-          <HorizonSymbol className="w-6 h-3.5 shrink-0" />
-          <div className="min-w-0 leading-tight">
-            <span className="block font-display text-[13px] font-semibold tracking-[0.14em] uppercase text-white">
-              MIRAI Lab
-            </span>
-            <span className="block text-[10px] font-medium tracking-[0.12em] uppercase text-[#7FA6FF]">
-              Internal
-            </span>
-          </div>
+          <HorizonSymbol className="h-6" surface="dark" />
+          <span className="min-w-0 text-[10px] font-medium tracking-[0.12em] uppercase text-[#7FA6FF]">
+            Internal
+          </span>
         </Link>
         {onNavigate && (
           <button
@@ -482,29 +477,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                           {user.role}
                         </Badge>
                       </div>
-                    </div>
-                  </div>
-
-                  {/* Role Preview Switcher */}
-                  <div className="p-3 border-b border-[#E5EEFB] space-y-1.5">
-                    <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-[#5B6B86]">
-                      Preview role
-                    </p>
-                    <div className="grid grid-cols-3 gap-1">
-                      {(['admin', 'editor', 'viewer'] as const).map((r) => (
-                        <button
-                          key={r}
-                          type="button"
-                          onClick={() => switchRole(r)}
-                          className={`py-1 rounded-md text-[11px] font-medium capitalize transition-colors cursor-pointer ${
-                            user.role === r
-                              ? 'bg-[#0A1530] text-white'
-                              : 'bg-[#F1F5FC] text-[#4C5E7D] hover:text-[#0A1530]'
-                          }`}
-                        >
-                          {r}
-                        </button>
-                      ))}
                     </div>
                   </div>
 

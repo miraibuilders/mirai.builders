@@ -88,10 +88,12 @@ export function SiteHeader({
           {/* Zone 1: Single-line Brand Wordmark */}
           <Link
             href="/"
-            className={`group inline-flex items-center gap-2.5 font-display text-[15px] font-medium tracking-[0.14em] uppercase whitespace-nowrap shrink-0 transition-colors ${textClass}`}
+            className="group inline-flex items-center transition-opacity"
           >
-            <HorizonSymbol className="w-6 h-3.5 transition-transform duration-300 group-hover:scale-110" />
-            <span>MIRAI LAB</span>
+            <HorizonSymbol
+              className="h-6 transition-transform duration-300 group-hover:scale-110"
+              surface={overDay ? 'light' : 'dark'}
+            />
           </Link>
 
           {/* Zone 2: 5 concise single-line text nav links with gliding layoutId horizon line */}
@@ -288,10 +290,9 @@ export function SiteHeader({
               <Link
                 href="/"
                 onClick={() => setMobileOpen(false)}
-                className="inline-flex items-center gap-2.5 font-display text-sm font-medium tracking-[0.14em] uppercase"
+                className="inline-flex items-center"
               >
-                <HorizonSymbol className="w-6 h-3.5" />
-                <span>MIRAI LAB</span>
+                <HorizonSymbol className="h-6" surface="dark" />
               </Link>
               <div className="flex items-center gap-2">
                 <button

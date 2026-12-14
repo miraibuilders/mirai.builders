@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { baseMetadata, jsonLdOrganization, jsonLdWebSite } from '@/lib/config/seo';
+import { jsonLdOrganization, jsonLdWebSite } from '@/lib/config/seo';
 import { SITE_CONFIG } from '@/lib/config/site';
 
 export function SEOHead({ title, description, path, locale = 'ja' }: { title?: string; description?: string; path: string; locale?: string }) {
@@ -25,8 +25,6 @@ export function SEOHead({ title, description, path, locale = 'ja' }: { title?: s
       <link rel="alternate" href={fullUrl} hrefLang="ja-JP" />
       <link rel="alternate" href={fullUrl} hrefLang="en-US" />
       <link rel="sitemap" href={`${SITE_CONFIG.url}/sitemap.xml`} />
-      <link rel="manifest" href="/manifest.json" />
-      <link rel="icon" href="/icon.svg" />
 
       {/* Open Graph */}
       <meta property="og:type" content="website" />

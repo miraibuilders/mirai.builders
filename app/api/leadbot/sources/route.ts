@@ -1,7 +1,7 @@
 export const runtime = 'nodejs';
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
-import { lbSources, lbSourceRuns } from '@/db/schema/leadbot';
+import { lbSources, lbSourceRuns, lbSourceTermsSnapshots } from '@/db/schema/leadbot';
 import { eq, desc, and } from 'drizzle-orm';
 import { requireStaff } from '@/lib/leadbot/guard';
 import { writeAudit } from '@/lib/leadbot/audit';
@@ -57,6 +57,40 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { sourceId, action } = body;
 
+    if (action === 'approve_terms') {
+      const actor = guard.user.email || guard.user.id;
+      const snapshots = await db
+        .select()
+        .from(lbSourceTermsSnapshots)
+        .where(eq(lbSourceTermsSnapshots.sourceId, sourceId))
+        .orderBy(desc(lbSourceTermsSnapshots.fetchedAt))
+        .limit(1);
+
+      if (snapshots[0]) {
+        await db
+          .update(lbSourceTermsSnapshots)
+          .set({ decision: 'approved', reviewedBy: actor, reviewedAt: new Date() })
+          .where(eq(lbSourceTermsSnapshots.id, snapshots[0].id));
+      }
+
+      const source = await db.select().from(lbSources).where(eq(lbSources.id, sourceId)).limit(1);
+      const evaluation = { ...((source[0]?.evaluation as any) || {}), decision: 'approved', ageDays: 0, changed: false, reviewedBy: actor };
+      const [updated] = await db
+        .update(lbSources)
+        .set({ evaluation, updatedAt: new Date() })
+        .where(eq(lbSources.id, sourceId))
+        .returning();
+
+      await writeAudit({
+        actorType: 'user',
+        actorId: guard.user.id,
+        action: 'source.terms_approve',
+        entityType: 'source',
+        entityId: sourceId,
+      });
+      return NextResponse.json(updated);
+    }
+
     if (action === 'enable') {
       const [updated] = await db.update(lbSources)
         .set({ status: 'enabled', enabledBy: guard.user.email, enabledAt: new Date() })
@@ -95,6 +129,27 @@ export async function POST(req: Request) {
       });
 
       return NextResponse.json({ runId, status: 'queued' });
+    }
+
+    if (action === 'abort_run' || action === 'resume_run') {
+      const runId = body.runId;
+      if (!runId) return NextResponse.json({ error: 'Missing runId' }, { status: 400 });
+      const [updated] = await db
+        .update(lbSourceRuns)
+        .set({
+          status: action === 'abort_run' ? 'aborted' : 'running',
+          finishedAt: action === 'abort_run' ? new Date() : null,
+        })
+        .where(eq(lbSourceRuns.id, runId))
+        .returning();
+      await writeAudit({
+        actorType: 'user',
+        actorId: guard.user.id,
+        action: `source.${action}`,
+        entityType: 'source_run',
+        entityId: runId,
+      });
+      return NextResponse.json(updated);
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });

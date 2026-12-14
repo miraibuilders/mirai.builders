@@ -136,10 +136,9 @@ export function SiteFooter({
             <div className="md:col-span-5">
               <Link
                 href="/"
-                className="inline-flex items-center gap-2.5 font-display text-base font-medium tracking-[0.14em] uppercase text-[#F5F8FD]"
+                className="inline-flex items-center"
               >
-                <HorizonSymbol className="w-6 h-3.5" />
-                <span>MIRAI LAB</span>
+                <HorizonSymbol className="h-6" surface="dark" />
               </Link>
               <LocaleSwap>
                 <p

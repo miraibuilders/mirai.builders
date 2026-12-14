@@ -15,7 +15,7 @@ import type {
   LeadStage,
   SiteSettings,
 } from '@/lib/admin/types';
-import { createInitialAdminState, DEMO_USERS } from '@/lib/admin/seed';
+import { createInitialAdminState } from '@/lib/admin/seed';
 import { computeLeadTier, generateSlug, normalizeDncValue } from '@/lib/admin/math';
 import { authClient } from '@/lib/auth-client';
 
@@ -36,9 +36,8 @@ interface AdminStoreContextValue {
   hydrated: boolean;
   user: AdminUser | null;
   state: AdminWorkspaceState;
-  login: (email: string, password: string, forcedRole?: 'admin' | 'editor' | 'viewer') => Promise<boolean>;
+  login: (email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
-  switchRole: (role: AdminRole) => void;
   createLead: (input: Omit<Lead, 'id' | 'score' | 'tier' | 'scanStatus' | 'lastScannedAt' | 'scanSummary' | 'detailBrief' | 'activities'> & { score?: number }) => Lead;
   updateLead: (id: string, patch: Partial<Lead>) => void;
   deleteLead: (id: string) => void;
@@ -123,18 +122,9 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           try {
             window.localStorage.setItem(USER_KEY, JSON.stringify(sessionUser));
           } catch {}
-        } else {
-          // fallback to local preview user (keeps demo workspace usable)
-          try {
-            const savedUser = window.localStorage.getItem(USER_KEY);
-            if (!cancelled && savedUser) setUser(JSON.parse(savedUser) as AdminUser);
-          } catch {}
         }
       } catch {
-        try {
-          const savedUser = window.localStorage.getItem(USER_KEY);
-          if (!cancelled && savedUser) setUser(JSON.parse(savedUser) as AdminUser);
-        } catch {}
+        // no session — stay signed out
       }
       if (!cancelled) setHydrated(true);
     })();
@@ -198,11 +188,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
   }, []);
 
   const login = useCallback(
-    async (email: string, password: string, forcedRole?: 'admin' | 'editor' | 'viewer'): Promise<boolean> => {
-      if (forcedRole) {
-        persistUser(DEMO_USERS[forcedRole]);
-        return true;
-      }
+    async (email: string, password: string): Promise<boolean> => {
       try {
         const res = await authClient.signIn.email({ email: email.trim(), password });
         const err = (res as any)?.error;
@@ -213,9 +199,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
           persistUser(sessionUser);
           return true;
         }
-        // Signed in but session shape unexpected; keep a minimal local user.
-        persistUser({ id: email, name: email, email, role: 'admin', title: 'Administrator' });
-        return true;
+        return false;
       } catch {
         return false;
       }
@@ -231,25 +215,6 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
     }
     persistUser(null);
   }, [persistUser]);
-
-  const switchRole = useCallback(
-    (role: AdminRole) => {
-      if (role === 'admin' || role === 'editor' || role === 'viewer') {
-        persistUser(DEMO_USERS[role]);
-        pushToast('info', `Switched preview role to ${role}`);
-        return;
-      }
-      persistUser({
-        id: 'usr-member',
-        name: 'Standard Member',
-        email: 'member@mirailab.jp',
-        role: 'user',
-        title: 'Internal Member',
-      });
-      pushToast('info', 'Switched preview role to user');
-    },
-    [persistUser, pushToast]
-  );
 
   const createLead: AdminStoreContextValue['createLead'] = useCallback(
     (input) => {
@@ -630,7 +595,6 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         state,
         login,
         logout,
-        switchRole,
         createLead,
         updateLead,
         deleteLead,

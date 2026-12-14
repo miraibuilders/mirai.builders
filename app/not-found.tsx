@@ -19,7 +19,7 @@ export default function NotFound() {
       <SiteHeader />
 
       <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 py-32 text-center">
-        <HorizonSymbol className="w-16 h-9 mb-8" />
+        <HorizonSymbol className="h-9 mb-8" surface="dark" />
 
         <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#7FA6FF] mb-4">
           404 · 未 / NOT YET COME

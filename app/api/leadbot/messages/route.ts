@@ -1,7 +1,8 @@
 export const runtime = 'nodejs';
+import { randomUUID } from 'crypto';
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
-import { lbMessages, lbGateDecisions, lbEnrollments, lbConsentRecords, lbSenderIdentities, lbProspectContacts } from '@/db/schema/leadbot';
+import { lbMessages, lbGateDecisions, lbEnrollments, lbConsentRecords, lbSenderIdentities, lbProspectContacts, lbMessageEvents } from '@/db/schema/leadbot';
 import { eq, desc, and } from 'drizzle-orm';
 import { requireStaff } from '@/lib/leadbot/guard';
 import { writeAudit } from '@/lib/leadbot/audit';
@@ -135,12 +136,66 @@ export async function PATCH(req: Request) {
       return NextResponse.json(updated);
     }
 
-    if (action === 'edit') {
+    if (action === 'edit' || (!action && (updates.subject !== undefined || updates.body !== undefined))) {
+      const patch: any = { status: 'pending_review', edited: true };
+      if (updates.subject !== undefined) patch.subject = updates.subject;
+      if (updates.body !== undefined) patch.bodyText = updates.body;
       const [updated] = await db.update(lbMessages)
-        .set({ ...updates, status: 'pending_review', edited: true })
+        .set(patch)
         .where(eq(lbMessages.id, id))
         .returning();
       return NextResponse.json(updated);
+    }
+
+    if (action === 'mark_posted') {
+      const [updated] = await db.update(lbMessages)
+        .set({
+          status: 'sent',
+          sentAt: new Date(),
+          approvalMode: 'human',
+          approvedBy: guard.user.email || guard.user.id,
+          approvedAt: new Date(),
+        })
+        .where(eq(lbMessages.id, id))
+        .returning();
+
+      await db.insert(lbMessageEvents).values({
+        messageId: id,
+        type: 'sent',
+        payload: { channel: 'letter', postedBy: guard.user.email, mode: 'posted' },
+        dedupeKey: `posted-${id}-${randomUUID()}`,
+      });
+
+      await writeAudit({
+        actorType: 'user',
+        actorId: guard.user.id,
+        action: 'message.mark_posted',
+        entityType: 'message',
+        entityId: id,
+      });
+      return NextResponse.json(updated);
+    }
+
+    if (action === 'dry_run') {
+      const rows = await db.select().from(lbMessages).where(eq(lbMessages.id, id)).limit(1);
+      if (!rows[0]) return NextResponse.json({ error: 'Message not found' }, { status: 404 });
+
+      await db.insert(lbMessageEvents).values({
+        messageId: id,
+        type: 'queued',
+        payload: { mode: 'dry_run', to: rows[0].toEmailNorm, subject: rows[0].subject },
+        dedupeKey: `dryrun-${id}-${randomUUID()}`,
+      });
+
+      await writeAudit({
+        actorType: 'user',
+        actorId: guard.user.id,
+        action: 'message.dry_run',
+        entityType: 'message',
+        entityId: id,
+      });
+
+      return NextResponse.json({ ok: true, dryRun: true, to: rows[0].toEmailNorm, subject: rows[0].subject });
     }
 
     return NextResponse.json({ error: 'Unknown action' }, { status: 400 });
