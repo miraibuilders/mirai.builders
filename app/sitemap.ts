@@ -1,42 +1,52 @@
-import { MetadataRoute } from 'next';
-import { db } from '@/db';
-import { lbProspects } from '@/db/schema/leadbot';
-import { eq } from 'drizzle-orm';
+import type { MetadataRoute } from 'next';
+import { SITE_CONFIG } from '@/lib/config/site';
+import { SERVICES } from '@/lib/content/services';
+import { CASE_STUDIES } from '@/lib/content/work';
+import { listArticlesSync } from '@/lib/content/blog';
 
-const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://mirailab.jp';
+const SITE_URL = SITE_CONFIG.url.replace(/\/$/, '');
 
-const STATIC_ROUTES = [
-  { url: '/', lastModified: new Date(), changeFrequency: 'daily' as const, priority: 1.0 },
-  { url: '/about', lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.8 },
-  { url: '/services', lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.9 },
-  { url: '/work', lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.8 },
-  { url: '/blog', lastModified: new Date(), changeFrequency: 'weekly' as const, priority: 0.7 },
-  { url: '/contact', lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.8 },
-  { url: '/privacy', lastModified: new Date(), changeFrequency: 'yearly' as const, priority: 0.5 },
-  { url: '/terms', lastModified: new Date(), changeFrequency: 'yearly' as const, priority: 0.5 },
-  { url: '/privacy/leadbot', lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.6 },
-  { url: '/bot', lastModified: new Date(), changeFrequency: 'monthly' as const, priority: 0.6 },
-];
+function absolute(path: string): string {
+  return `${SITE_URL}${path}`;
+}
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  // Fetch confirmed prospects from DB for sitemap inclusion
-  let dynamicRoutes: MetadataRoute.Sitemap = [];
-  try {
-    const prospects = await db
-      .select({ id: lbProspects.id, name: lbProspects.name, lastSeenAt: lbProspects.lastSeenAt })
-      .from(lbProspects)
-      .where(eq(lbProspects.status, 'confirmed'))
-      .limit(5000);
+export default function sitemap(): MetadataRoute.Sitemap {
+  const now = new Date();
 
-    dynamicRoutes = prospects.map((p: any) => ({
-      url: `/leadbot/prospects/${p.id}`,
-      lastModified: p.lastSeenAt ?? new Date(),
-      changeFrequency: 'monthly' as const,
-      priority: 0.4,
-    }));
-  } catch {
-    // DB may not be available at build time; static routes only
-  }
+  const staticRoutes: MetadataRoute.Sitemap = [
+    { url: absolute('/'), lastModified: now, changeFrequency: 'daily', priority: 1.0 },
+    { url: absolute('/about'), lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
+    { url: absolute('/services'), lastModified: now, changeFrequency: 'monthly', priority: 0.9 },
+    { url: absolute('/work'), lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
+    { url: absolute('/blog'), lastModified: now, changeFrequency: 'weekly', priority: 0.7 },
+    { url: absolute('/contact'), lastModified: now, changeFrequency: 'monthly', priority: 0.8 },
+    { url: absolute('/privacy'), lastModified: now, changeFrequency: 'yearly', priority: 0.5 },
+    { url: absolute('/terms'), lastModified: now, changeFrequency: 'yearly', priority: 0.5 },
+    { url: absolute('/privacy/leadbot'), lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
+    { url: absolute('/privacy/request'), lastModified: now, changeFrequency: 'monthly', priority: 0.5 },
+    { url: absolute('/bot'), lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
+  ];
 
-  return [...STATIC_ROUTES, ...dynamicRoutes];
+  const serviceRoutes: MetadataRoute.Sitemap = SERVICES.map((service) => ({
+    url: absolute(`/services/${service.slug}`),
+    lastModified: now,
+    changeFrequency: 'monthly',
+    priority: 0.8,
+  }));
+
+  const workRoutes: MetadataRoute.Sitemap = CASE_STUDIES.map((study) => ({
+    url: absolute(`/work/${study.slug}`),
+    lastModified: now,
+    changeFrequency: 'monthly',
+    priority: 0.7,
+  }));
+
+  const articleRoutes: MetadataRoute.Sitemap = listArticlesSync('all').map((article) => ({
+    url: absolute(`/blog/${article.slug}`),
+    lastModified: new Date(`${article.publishedAt}T00:00:00Z`),
+    changeFrequency: 'monthly',
+    priority: article.featured ? 0.8 : 0.7,
+  }));
+
+  return [...staticRoutes, ...serviceRoutes, ...workRoutes, ...articleRoutes];
 }

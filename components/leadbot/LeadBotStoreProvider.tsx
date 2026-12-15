@@ -381,6 +381,12 @@ export function LeadBotStoreProvider({ children }: { children: React.ReactNode }
   }, [state.activeCountry]);
 
   useEffect(() => {
+    const pathname = window.location.pathname;
+    const isWorkspace = pathname.startsWith('/admin') || pathname.startsWith('/leadbot') || pathname.startsWith('/dashboard');
+    if (!isWorkspace) {
+      const t = window.setTimeout(() => setHydrated(true), 0);
+      return () => window.clearTimeout(t);
+    }
     const t = window.setTimeout(() => void refresh(), 0);
     return () => window.clearTimeout(t);
   }, [refresh]);

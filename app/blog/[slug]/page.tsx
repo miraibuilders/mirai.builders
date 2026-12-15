@@ -109,15 +109,20 @@ export default function BlogArticlePage() {
 
                 {sec.codeArtifact && (
                   <div className="my-6 rounded-2xl bg-[#030916] text-[#F5F8FD] border border-white/10 overflow-hidden">
-                    <div className="flex items-center justify-between px-4 py-2.5 border-b border-white/10 bg-[#071430] text-xs font-mono-code">
+                    <div className="flex flex-col gap-1 px-4 py-2.5 border-b border-white/10 bg-[#071430] text-xs font-mono-code sm:flex-row sm:items-center sm:justify-between">
                       <span className="text-[#7FA6FF]">{sec.codeArtifact.filename}</span>
                       <span className="text-[#8FA3C4]">
                         {sec.codeArtifact.caption[locale]}
                       </span>
                     </div>
-                    <pre className="p-4 sm:p-5 overflow-x-auto text-xs sm:text-[13px] font-mono-code leading-relaxed text-[#F5F8FD]">
-                      <code>{sec.codeArtifact.code}</code>
-                    </pre>
+                    <div className="relative">
+                      <div className="overflow-x-auto overscroll-x-contain [webkit-overflow-scrolling:touch]">
+                        <pre className="min-w-max p-4 sm:p-5 text-xs sm:text-[13px] font-mono-code leading-relaxed text-[#F5F8FD]">
+                          <code>{sec.codeArtifact.code}</code>
+                        </pre>
+                      </div>
+                      <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#030916] to-transparent sm:hidden" aria-hidden="true" />
+                    </div>
                   </div>
                 )}
               </section>

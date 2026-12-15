@@ -111,37 +111,40 @@ export function MigrationWipe() {
                 </span>
               </div>
 
-              <div className="my-5 overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm font-mono-code tabular-nums">
-                  <thead>
-                    <tr className="text-[#8FA3C4] border-b border-white/10">
-                      <th className="py-2.5 pr-4 font-medium">Order ID</th>
-                      <th className="py-2.5 pr-4 font-medium">Client</th>
-                      <th className="py-2.5 pr-4 font-medium">Amount</th>
-                      <th className="py-2.5 font-medium">Allocation</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5 text-[#F5F8FD]">
-                    <tr>
-                      <td className="py-3 pr-4">ORD-88412</td>
-                      <td className="py-3 pr-4 font-body">丸の内フーズ株式会社</td>
-                      <td className="py-3 pr-4">¥482,000</td>
-                      <td className="py-3 text-[#22C58B]">引当完了 · 14:00便</td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 pr-4">ORD-88413</td>
-                      <td className="py-3 pr-4 font-body">横浜冷菓卸売センター</td>
-                      <td className="py-3 pr-4">¥196,400</td>
-                      <td className="py-3 text-[#7FA6FF]">自動検品中</td>
-                    </tr>
-                    <tr>
-                      <td className="py-3 pr-4">ORD-88414</td>
-                      <td className="py-3 pr-4 font-body">株式会社信州マルシェ</td>
-                      <td className="py-3 pr-4">¥731,500</td>
-                      <td className="py-3 text-[#22C58B]">引当完了 · 伝票済</td>
-                    </tr>
-                  </tbody>
-                </table>
+              <div className="relative my-5 -mx-1 px-1">
+                <div className="overflow-x-auto overscroll-x-contain [webkit-overflow-scrolling:touch] pb-1">
+                  <table className="w-full min-w-[560px] text-left text-xs sm:text-sm font-mono-code tabular-nums">
+                    <thead>
+                      <tr className="text-[#8FA3C4] border-b border-white/10">
+                        <th className="py-2.5 pr-4 font-medium">Order ID</th>
+                        <th className="py-2.5 pr-4 font-medium">Client</th>
+                        <th className="py-2.5 pr-4 font-medium">Amount</th>
+                        <th className="py-2.5 font-medium">Allocation</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5 text-[#F5F8FD]">
+                      <tr>
+                        <td className="py-3 pr-4">ORD-88412</td>
+                        <td className="py-3 pr-4 font-body whitespace-nowrap">丸の内フーズ株式会社</td>
+                        <td className="py-3 pr-4">¥482,000</td>
+                        <td className="py-3 text-[#22C58B] whitespace-nowrap">引当完了 · 14:00便</td>
+                      </tr>
+                      <tr>
+                        <td className="py-3 pr-4">ORD-88413</td>
+                        <td className="py-3 pr-4 font-body whitespace-nowrap">横浜冷菓卸売センター</td>
+                        <td className="py-3 pr-4">¥196,400</td>
+                        <td className="py-3 text-[#7FA6FF] whitespace-nowrap">自動検品中</td>
+                      </tr>
+                      <tr>
+                        <td className="py-3 pr-4">ORD-88414</td>
+                        <td className="py-3 pr-4 font-body whitespace-nowrap">株式会社信州マルシェ</td>
+                        <td className="py-3 pr-4">¥731,500</td>
+                        <td className="py-3 text-[#22C58B] whitespace-nowrap">引当完了 · 伝票済</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#051028] to-transparent sm:hidden" aria-hidden="true" />
               </div>
 
               <div className="flex items-center justify-between text-xs text-[#8FA3C4] pt-3 border-t border-white/10">
@@ -182,37 +185,40 @@ export function MigrationWipe() {
                 </div>
               </div>
 
-              <div className="my-5 overflow-hidden">
-                <table className="w-full text-left text-xs border-collapse border border-slate-700/80 bg-[#111827]/75 font-mono-code tabular-nums">
-                  <thead>
-                    <tr className="bg-slate-800/85 text-slate-300">
-                      <th className="px-3 py-2 border border-slate-700/70">ID</th>
-                      <th className="px-3 py-2 border border-slate-700/70">CLIENT_CODE</th>
-                      <th className="px-3 py-2 border border-slate-700/70">AMOUNT</th>
-                      <th className="px-3 py-2 border border-slate-700/70">STATUS</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800">
-                    <tr>
-                      <td className="px-3 py-2.5 border border-slate-700/60 text-slate-400">88412</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60">C-00419 (Marunouchi)</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60">482000</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60 text-rose-400">MANUAL_CHECK</td>
-                    </tr>
-                    <tr className="bg-slate-900/50">
-                      <td className="px-3 py-2.5 border border-slate-700/60 text-slate-400">88413</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60">C-00812 (Yokohama)</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60">196400</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60 text-amber-300">UNALLOCATED</td>
-                    </tr>
-                    <tr>
-                      <td className="px-3 py-2.5 border border-slate-700/60 text-slate-400">88414</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60">C-01024 (Shinshu)</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60">731500</td>
-                      <td className="px-3 py-2.5 border border-slate-700/60 text-slate-400">WAIT_CSV_BATCH</td>
-                    </tr>
-                  </tbody>
-                </table>
+              <div className="relative my-5 -mx-1 px-1">
+                <div className="overflow-x-auto overscroll-x-contain [webkit-overflow-scrolling:touch] pb-1">
+                  <table className="w-full min-w-[560px] text-left text-xs border-collapse border border-slate-700/80 bg-[#111827]/75 font-mono-code tabular-nums">
+                    <thead>
+                      <tr className="bg-slate-800/85 text-slate-300">
+                        <th className="px-3 py-2 border border-slate-700/70">ID</th>
+                        <th className="px-3 py-2 border border-slate-700/70">CLIENT_CODE</th>
+                        <th className="px-3 py-2 border border-slate-700/70">AMOUNT</th>
+                        <th className="px-3 py-2 border border-slate-700/70">STATUS</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      <tr>
+                        <td className="px-3 py-2.5 border border-slate-700/60 text-slate-400">88412</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60 whitespace-nowrap">C-00419 (Marunouchi)</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60">482000</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60 text-rose-400 whitespace-nowrap">MANUAL_CHECK</td>
+                      </tr>
+                      <tr className="bg-slate-900/50">
+                        <td className="px-3 py-2.5 border border-slate-700/60 text-slate-400">88413</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60 whitespace-nowrap">C-00812 (Yokohama)</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60">196400</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60 text-amber-300 whitespace-nowrap">UNALLOCATED</td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2.5 border border-slate-700/60 text-slate-400">88414</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60 whitespace-nowrap">C-01024 (Shinshu)</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60">731500</td>
+                        <td className="px-3 py-2.5 border border-slate-700/60 text-slate-400 whitespace-nowrap">WAIT_CSV_BATCH</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-[#182030] to-transparent sm:hidden" aria-hidden="true" />
               </div>
 
               <div className="flex items-center justify-between text-[11px] font-mono-code text-slate-400 pt-3 border-t border-slate-700/80">
@@ -265,7 +271,8 @@ export function MigrationWipe() {
                   ? '刷新前後の比較スライダー'
                   : 'Before and after migration comparison slider'
               }
-              className="absolute inset-0 w-full h-full opacity-0 cursor-ew-resize touch-pan-y z-20"
+              className="absolute top-0 bottom-0 z-20 h-full w-11 -translate-x-1/2 cursor-ew-resize opacity-0 touch-none"
+              style={{ left: `${splitPercent}%` }}
             />
           </div>
         </motion.div>

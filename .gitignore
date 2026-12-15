@@ -11,3 +11,7 @@ pg.log
 
 # TS build artifacts
 *.tsbuildinfo
+
+# Local/ops credentials (generated; do not commit)
+accounts.txt
+docs/ops/PRODUCTION-ACCOUNTS.local.md

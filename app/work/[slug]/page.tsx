@@ -120,27 +120,32 @@ export default function CaseStudyDetailPage() {
                   {study.screenPreview.highlightStatus}
                 </span>
               </div>
-              <div className="rounded-xl border border-white/15 bg-[#071430] p-5 overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm font-mono-code tabular-nums">
-                  <thead>
-                    <tr className="text-[#8FA3C4] border-b border-white/10">
-                      {study.screenPreview.tableHeaders.map((h, i) => (
-                        <th key={i} className="py-2.5 pr-4 font-medium">
-                          {h}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5">
-                    {study.screenPreview.rows.map((r, i) => (
-                      <tr key={i}>
-                        <td className="py-3 pr-4 text-[#F5F8FD]">{r[0]}</td>
-                        <td className="py-3 pr-4 text-[#8FA3C4]">{r[1]}</td>
-                        <td className="py-3 text-[#7FA6FF]">{r[2]}</td>
+              <div className="rounded-xl border border-white/15 bg-[#071430]">
+                <div className="overflow-x-auto overscroll-x-contain [webkit-overflow-scrolling:touch] p-5">
+                  <table className="w-full min-w-[560px] text-left text-xs sm:text-sm font-mono-code tabular-nums">
+                    <thead>
+                      <tr className="text-[#8FA3C4] border-b border-white/10">
+                        {study.screenPreview.tableHeaders.map((h, i) => (
+                          <th key={i} className="py-2.5 pr-4 font-medium whitespace-nowrap">
+                            {h}
+                          </th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {study.screenPreview.rows.map((r, i) => (
+                        <tr key={i}>
+                          <td className="py-3 pr-4 text-[#F5F8FD] whitespace-nowrap">{r[0]}</td>
+                          <td className="py-3 pr-4 text-[#8FA3C4] whitespace-nowrap">{r[1]}</td>
+                          <td className="py-3 text-[#7FA6FF] whitespace-nowrap">{r[2]}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <p className="border-t border-white/10 px-5 py-2.5 text-[11px] text-[#8FA3C4] sm:hidden">
+                  {locale === 'ja' ? '横にスクロールして確認できます' : 'Swipe horizontally to view all columns'}
+                </p>
               </div>
             </div>
 

@@ -96,6 +96,16 @@ export function SiteFooter({
             <div className="flex flex-wrap items-center gap-4 shrink-0">
               <Link
                 href="/#health-check"
+                onClick={(e) => {
+                  if (window.location.pathname !== '/') return;
+                  e.preventDefault();
+                  const hero = document.getElementById('hero-dawn-stage');
+                  if (!hero) return;
+                  const top = hero.getBoundingClientRect().top + window.scrollY - 72;
+                  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                  window.scrollTo({ top: Math.max(0, top), behavior: prefersReduced ? 'auto' : 'smooth' });
+                  window.dispatchEvent(new CustomEvent('mirai:highlight-health-check'));
+                }}
                 className="horizon-shimmer inline-flex items-center gap-2 px-6 py-3.5 rounded-lg bg-[#030916] hover:bg-[#071430] text-[#F5F8FD] text-sm font-medium whitespace-nowrap transition-colors shadow-lg group"
               >
                 <LocaleSwap as="span">

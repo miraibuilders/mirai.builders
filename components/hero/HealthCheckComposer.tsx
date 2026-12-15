@@ -41,6 +41,16 @@ export function HealthCheckComposer({
   const [serverError, setServerError] = useState<{ ja: string; en: string } | null>(null);
   const [received, setReceived] = useState<QueuedResponse | null>(null);
   const [showMobileDock, setShowMobileDock] = useState(false);
+  const [highlighted, setHighlighted] = useState(false);
+
+  useEffect(() => {
+    const onHighlight = () => {
+      setHighlighted(true);
+      window.setTimeout(() => setHighlighted(false), 1600);
+    };
+    window.addEventListener('mirai:highlight-health-check', onHighlight);
+    return () => window.removeEventListener('mirai:highlight-health-check', onHighlight);
+  }, []);
 
   useEffect(() => {
     if (!enableMobileDock) return;
@@ -249,9 +259,15 @@ export function HealthCheckComposer({
             onPointerMove={handlePointerMove}
             noValidate
             initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
+            animate={{
+              opacity: 1,
+              y: 0,
+              boxShadow: highlighted
+                ? '0 0 0 2px rgba(127,166,255,0.9), 0 0 0 8px rgba(42,107,255,0.18), 0 24px 60px -18px rgba(38,154,217,0.55)'
+                : '0 0 0 0px rgba(127,166,255,0), 0 0 0 0px rgba(42,107,255,0), 0 0 0 0 rgba(0,0,0,0)',
+            }}
             exit={{ opacity: 0, y: -8, scale: 0.985 }}
-            transition={{ duration: 0.28, ease: EASE_OUT_EXPO }}
+            transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
             className="relative max-w-2xl rounded-2xl satin-panel spotlight-surface p-5 sm:p-7 text-left"
           >
             {/* Subtle top horizon glint */}

@@ -1,27 +1,32 @@
-import { eq } from 'drizzle-orm';
-import { auth } from '../lib/auth';
-import { db } from '../db';
-import { user } from '../db/schema/auth';
+import { provisionAdminUser } from '../lib/admin/invites';
 
 const email = (process.env.ADMIN_EMAIL || 'admin@mirai.builders').trim().toLowerCase();
-const password = process.env.ADMIN_PASSWORD || 'mirai-demo-2026';
 const name = process.env.ADMIN_NAME || 'Mirai Admin';
+const configuredPassword = process.env.ADMIN_PASSWORD;
+
+if (!configuredPassword && process.env.NODE_ENV === 'production') {
+  throw new Error('ADMIN_PASSWORD is required to seed the admin user in production');
+}
+
+const password = configuredPassword || 'mirai-demo-2026';
 
 async function main() {
   if (!process.env.DATABASE_URL) {
     throw new Error('DATABASE_URL is required to seed the admin user');
   }
 
-  const existing = await db.select().from(user).where(eq(user.email, email)).limit(1);
-  if (existing[0]) {
-    await db.update(user).set({ role: 'admin' }).where(eq(user.email, email));
-    console.log(`Admin role ensured for ${email}`);
-    return;
+  if (!configuredPassword) {
+    console.warn('[seed-auth] ADMIN_PASSWORD not set; using the local demo password');
   }
 
-  await auth.api.signUpEmail({ body: { email, password, name } });
-  await db.update(user).set({ role: 'admin', emailVerified: true }).where(eq(user.email, email));
-  console.log(`Admin user created: ${email}`);
+  const result = await provisionAdminUser({
+    email,
+    name,
+    role: 'admin',
+    password,
+  });
+
+  console.log(`${result.created ? 'Admin user created' : 'Admin user updated'}: ${email}`);
 }
 
 main()

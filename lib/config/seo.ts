@@ -3,20 +3,11 @@ import { SITE_CONFIG } from '@/lib/config/site';
 
 const faviconSizes = [16, 32, 48, 64, 96, 180, 192, 512] as const;
 
-const faviconLinks = faviconSizes.flatMap((size) => [
-  {
-    url: `/favicon-dark-${size}.png`,
-    sizes: `${size}x${size}`,
-    type: 'image/png',
-    media: '(prefers-color-scheme: light)',
-  },
-  {
-    url: `/favicon-light-${size}.png`,
-    sizes: `${size}x${size}`,
-    type: 'image/png',
-    media: '(prefers-color-scheme: dark)',
-  },
-]);
+const faviconLinks = faviconSizes.map((size) => ({
+  url: `/favicon-${size}.png`,
+  sizes: `${size}x${size}`,
+  type: 'image/png',
+}));
 
 export const baseMetadata: Metadata = {
   metadataBase: new URL(SITE_CONFIG.url),
@@ -78,15 +69,7 @@ export const baseMetadata: Metadata = {
   icons: {
     icon: [{ url: '/favicon.ico', sizes: 'any' }, ...faviconLinks],
     shortcut: '/favicon.ico',
-    apple: [
-      { url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
-      {
-        url: '/apple-touch-icon-light.png',
-        sizes: '180x180',
-        type: 'image/png',
-        media: '(prefers-color-scheme: dark)',
-      },
-    ],
+    apple: [{ url: '/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
   },
 };
 
@@ -97,11 +80,10 @@ export function jsonLdOrganization() {
     '@id': `${SITE_CONFIG.url}#organization`,
     name: 'MIRAI Lab',
     url: SITE_CONFIG.url,
-    logo: `${SITE_CONFIG.url}/favicon-dark.png`,
+    logo: `${SITE_CONFIG.url}/favicon-512.png`,
     image: `${SITE_CONFIG.url}/api/og?title=MIRAI%20Lab`,
     description: SITE_CONFIG.description,
-    email: 'privacy@mirailab.jp',
-    telephone: '+81-3-0000-0000',
+    email: SITE_CONFIG.email,
     address: {
       '@type': 'PostalAddress',
       streetAddress: '渋谷2-24-12 渋谷スクランブルスクエア 39F',
@@ -124,10 +106,8 @@ export function jsonLdWebSite() {
     '@id': `${SITE_CONFIG.url}#website`,
     url: SITE_CONFIG.url,
     name: 'MIRAI Lab',
-    potentialAction: {
-      '@type': 'SearchAction',
-      target: `${SITE_CONFIG.url}/search?q={search_term_string}`,
-      'query-input': 'required name=search_term_string',
+    publisher: {
+      '@id': `${SITE_CONFIG.url}#organization`,
     },
     inLanguage: 'ja-JP',
   };

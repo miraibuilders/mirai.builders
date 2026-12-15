@@ -17,12 +17,21 @@ export default async function AdminGroupLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth.api.getSession({ headers: await headers() });
+  const requestHeaders = await headers();
+  const session = await auth.api.getSession({ headers: requestHeaders });
   if (!session) redirect('/login?next=/admin');
 
   const role = (session.user as any)?.role;
   if (role !== 'admin' && role !== 'editor' && role !== 'viewer') {
     redirect('/');
+  }
+
+  const twoFactorEnabled = Boolean((session.user as any)?.twoFactorEnabled);
+  const pathname = requestHeaders.get('x-mirai-pathname') || '';
+  const onSecurityPage = pathname === '/admin/security' || pathname.startsWith('/admin/security/');
+
+  if (!twoFactorEnabled && !onSecurityPage) {
+    redirect('/admin/security?required=1');
   }
 
   return <AdminShell>{children}</AdminShell>;

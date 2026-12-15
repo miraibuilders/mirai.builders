@@ -1,5 +1,5 @@
 export const SITE_CONFIG = {
-  url: process.env.NEXT_PUBLIC_APP_URL || 'https://mirailab.jp',
+  url: process.env.NEXT_PUBLIC_APP_URL || 'https://mirai.builders',
   name: 'MIRAI Lab',
   title: 'MIRAI Lab｜今のシステムを、未来へ。',
   tagline: '日本の中小企業に寄り添うエンジニアリング・セキュリティ・AI/Webパートナー',

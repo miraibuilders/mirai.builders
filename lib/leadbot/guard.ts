@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { auth } from '@/lib/auth';
+import { getRequestIp, isAdminIpAllowed } from '@/lib/admin/ip';
 
 export type Role = 'admin' | 'editor' | 'viewer';
 
@@ -24,6 +25,16 @@ type GuardResult =
   | { ok: false; response: NextResponse };
 
 export async function requireRole(req: Request, roles: Role[]): Promise<GuardResult> {
+  if (process.env.NODE_ENV !== 'development') {
+    const allowed = await isAdminIpAllowed(getRequestIp(req.headers));
+    if (!allowed) {
+      return {
+        ok: false,
+        response: NextResponse.json({ error: 'Not Found' }, { status: 404 }),
+      };
+    }
+  }
+
   const user = await getSessionUser(req);
   if (!user) {
     return {

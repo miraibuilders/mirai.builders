@@ -9,7 +9,7 @@ import { LeadBotStoreProvider } from '@/components/leadbot/LeadBotStoreProvider'
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { baseMetadata } from '@/lib/config/seo';
-import { SEOHead } from '@/components/seo/SEOHead';
+import { StructuredData } from '@/components/seo/StructuredData';
 
 export const metadata: Metadata = baseMetadata;
 
@@ -35,7 +35,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="font-sans antialiased bg-[#030916] text-[#0A1530] selection:bg-[#2A6BFF]/25"
       >
-        <SEOHead path="/" />
+        <StructuredData />
         <LocaleProvider>
           <AdminStoreProvider>
             <LeadBotStoreProvider>
@@ -47,8 +47,12 @@ export default function RootLayout({
             </LeadBotStoreProvider>
           </AdminStoreProvider>
         </LocaleProvider>
-        <Analytics />
-        <SpeedInsights />
+        {process.env.VERCEL ? (
+          <>
+            <Analytics />
+            <SpeedInsights />
+          </>
+        ) : null}
       </body>
     </html>
   );

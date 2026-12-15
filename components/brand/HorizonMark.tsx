@@ -15,13 +15,13 @@ export function HorizonSymbol({
       role="img"
       aria-label="MIRAI Lab"
       className={`relative inline-block shrink-0 ${className}`}
-      style={{ aspectRatio: '1282 / 239' }}
+      style={{ aspectRatio: '760 / 238' }}
     >
       <Image
         src="/logo-dark.png"
         alt=""
-        width={1282}
-        height={239}
+        width={760}
+        height={238}
         className={`absolute inset-0 h-full w-full object-contain object-left transition-opacity duration-300 ${
           darkLogoVisible ? 'opacity-100' : 'opacity-0'
         }`}
@@ -29,8 +29,8 @@ export function HorizonSymbol({
       <Image
         src="/logo-light.png"
         alt=""
-        width={1282}
-        height={239}
+        width={760}
+        height={238}
         className={`absolute inset-0 h-full w-full object-contain object-left transition-opacity duration-300 ${
           darkLogoVisible ? 'opacity-0' : 'opacity-100'
         }`}

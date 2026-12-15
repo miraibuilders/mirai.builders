@@ -11,10 +11,12 @@ import { Banner, Button, FormField, Input } from '@/components/admin/ui';
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { user, login } = useAdminStore();
+  const { user, login, completeTwoFactor } = useAdminStore();
 
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('mirai-demo-2026');
+  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
+  const [step, setStep] = useState<'credentials' | 'two_factor'>('credentials');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
 
@@ -25,8 +27,12 @@ function LoginFormContent() {
     setError('');
     setPending(true);
     try {
-      const ok = await login(targetEmail, targetPassword);
-      if (!ok) {
+      const result = await login(targetEmail, targetPassword);
+      if (result === 'two_factor_required') {
+        setStep('two_factor');
+        return;
+      }
+      if (result === 'error') {
         setError('メールアドレスまたはパスワードが正しくありません。');
         return;
       }
@@ -39,6 +45,22 @@ function LoginFormContent() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     void completeLogin(email, password);
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setPending(true);
+    try {
+      const ok = await completeTwoFactor(code);
+      if (!ok) {
+        setError('認証コードが正しくないか、有効期限が切れています。');
+        return;
+      }
+      router.push(safeNext);
+    } finally {
+      setPending(false);
+    }
   };
 
   return (
@@ -137,48 +159,109 @@ function LoginFormContent() {
 
           {error && <Banner tone="danger">{error}</Banner>}
 
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-2xl border border-[#C9D8F5] bg-white p-6 sm:p-7 shadow-[0_12px_36px_-20px_rgba(10,21,48,0.16)] space-y-4"
-          >
-            <FormField label="メールアドレス" htmlFor="login-email" required>
-              <Input
-                id="login-email"
-                name="email"
-                type="email"
-                required
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@mirailab.jp"
-                aria-invalid={Boolean(error) || undefined}
-              />
-            </FormField>
-
-            <FormField label="パスワード" htmlFor="login-password" required>
-              <Input
-                id="login-password"
-                name="password"
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                aria-invalid={Boolean(error) || undefined}
-              />
-            </FormField>
-
-            <Button
-              type="submit"
-              variant="primary"
-              loading={pending}
-              className="w-full h-10 mt-2"
+          {step === 'two_factor' ? (
+            <form
+              onSubmit={handleVerify}
+              className="rounded-2xl border border-[#C9D8F5] bg-white p-6 sm:p-7 shadow-[0_12px_36px_-20px_rgba(10,21,48,0.16)] space-y-4"
             >
-              <span>ログイン</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </Button>
-          </form>
+              <div className="flex items-center gap-2.5 text-[#1F55D6]">
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                <p className="text-xs font-semibold uppercase tracking-[0.14em]">
+                  Two-factor verification
+                </p>
+              </div>
+              <p className="text-sm text-[#5B6B86]">
+                Enter the 6-digit code from your authenticator app for <strong>{email}</strong>.
+              </p>
+
+              <FormField label="認証コード" htmlFor="login-totp" required>
+                <Input
+                  id="login-totp"
+                  name="code"
+                  type="text"
+                  required
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={code}
+                  onChange={(e) => {
+                    setCode(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setError('');
+                  }}
+                  placeholder="123456"
+                  aria-invalid={Boolean(error) || undefined}
+                  autoFocus
+                />
+              </FormField>
+
+              <Button
+                type="submit"
+                variant="primary"
+                loading={pending}
+                disabled={code.length !== 6}
+                className="w-full h-10 mt-2"
+              >
+                <span>認証してログイン</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStep('credentials');
+                  setCode('');
+                  setError('');
+                }}
+                className="w-full text-xs font-medium text-[#5B6B86] hover:text-[#0A1530] transition-colors"
+              >
+                メールアドレスとパスワードに戻る
+              </button>
+            </form>
+          ) : (
+            <form
+              onSubmit={handleSubmit}
+              className="rounded-2xl border border-[#C9D8F5] bg-white p-6 sm:p-7 shadow-[0_12px_36px_-20px_rgba(10,21,48,0.16)] space-y-4"
+            >
+              <FormField label="メールアドレス" htmlFor="login-email" required>
+                <Input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="admin@mirai.builders"
+                  aria-invalid={Boolean(error) || undefined}
+                />
+              </FormField>
+
+              <FormField label="パスワード" htmlFor="login-password" required>
+                <Input
+                  id="login-password"
+                  name="password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  aria-invalid={Boolean(error) || undefined}
+                />
+              </FormField>
+
+              <Button
+                type="submit"
+                variant="primary"
+                loading={pending}
+                className="w-full h-10 mt-2"
+              >
+                <span>ログイン</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Button>
+            </form>
+          )}
 
         </div>
       </section>

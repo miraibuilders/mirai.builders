@@ -1,5 +1,6 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { twoFactor } from 'better-auth/plugins';
 import { db, schema } from '@/db';
 
 export const auth = betterAuth({
@@ -27,6 +28,21 @@ export const auth = betterAuth({
     expiresIn: 60 * 60 * 24 * 7,
     updateAge: 60 * 60 * 24,
   },
+  plugins: [
+    twoFactor({
+      issuer: 'MIRAI Lab',
+      totpOptions: {
+        digits: 6,
+        period: 30,
+        backupCodes: { amount: 10, length: 10, storeBackupCodes: 'encrypted' },
+      },
+      accountLockout: {
+        enabled: true,
+        maxFailedAttempts: 5,
+        durationSeconds: 900,
+      },
+    }),
+  ],
   advanced: {
     crossSubDomainCookies: { enabled: false },
   },

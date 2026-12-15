@@ -23,6 +23,7 @@ const STATE_KEY = 'mirai_admin_state_v1';
 const USER_KEY = 'mirai_admin_user_v1';
 
 export type ToastTone = 'success' | 'error' | 'info';
+export type LoginResult = 'ok' | 'two_factor_required' | 'error';
 
 export interface ToastItem {
   id: string;
@@ -36,7 +37,8 @@ interface AdminStoreContextValue {
   hydrated: boolean;
   user: AdminUser | null;
   state: AdminWorkspaceState;
-  login: (email: string, password: string) => Promise<boolean>;
+  login: (email: string, password: string) => Promise<LoginResult>;
+  completeTwoFactor: (code: string) => Promise<boolean>;
   logout: () => Promise<void>;
   createLead: (input: Omit<Lead, 'id' | 'score' | 'tier' | 'scanStatus' | 'lastScannedAt' | 'scanSummary' | 'detailBrief' | 'activities'> & { score?: number }) => Lead;
   updateLead: (id: string, patch: Partial<Lead>) => void;
@@ -114,18 +116,23 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         // ignore malformed local state
       }
 
-      try {
-        const res = await authClient.getSession();
-        const sessionUser = sessionToUser((res as any)?.data ?? res);
-        if (!cancelled && sessionUser) {
-          setUser(sessionUser);
-          try {
-            window.localStorage.setItem(USER_KEY, JSON.stringify(sessionUser));
-          } catch {}
+      const pathname = window.location.pathname;
+      const isWorkspace = pathname.startsWith('/admin') || pathname.startsWith('/leadbot') || pathname.startsWith('/dashboard') || pathname.startsWith('/login');
+      if (isWorkspace) {
+        try {
+          const res = await authClient.getSession();
+          const sessionUser = sessionToUser((res as any)?.data ?? res);
+          if (!cancelled && sessionUser) {
+            setUser(sessionUser);
+            try {
+              window.localStorage.setItem(USER_KEY, JSON.stringify(sessionUser));
+            } catch {}
+          }
+        } catch {
+          // no session — stay signed out
         }
-      } catch {
-        // no session — stay signed out
       }
+
       if (!cancelled) setHydrated(true);
     })();
     return () => {
@@ -187,24 +194,42 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
     }
   }, []);
 
+  const persistSession = useCallback(async (): Promise<boolean> => {
+    const session = await authClient.getSession();
+    const sessionUser = sessionToUser((session as any)?.data ?? session);
+    if (!sessionUser) return false;
+    persistUser(sessionUser);
+    return true;
+  }, [persistUser]);
+
   const login = useCallback(
-    async (email: string, password: string): Promise<boolean> => {
+    async (email: string, password: string): Promise<LoginResult> => {
       try {
-        const res = await authClient.signIn.email({ email: email.trim(), password });
-        const err = (res as any)?.error;
-        if (err) return false;
-        const session = await authClient.getSession();
-        const sessionUser = sessionToUser((session as any)?.data ?? session);
-        if (sessionUser) {
-          persistUser(sessionUser);
-          return true;
-        }
-        return false;
+        const res = (await authClient.signIn.email({
+          email: email.trim(),
+          password,
+        })) as any;
+        if (res?.error) return 'error';
+        if (res?.data?.twoFactorRedirect) return 'two_factor_required';
+        return (await persistSession()) ? 'ok' : 'error';
+      } catch {
+        return 'error';
+      }
+    },
+    [persistSession]
+  );
+
+  const completeTwoFactor = useCallback(
+    async (code: string): Promise<boolean> => {
+      try {
+        const res = (await authClient.twoFactor.verifyTotp({ code: code.trim() })) as any;
+        if (res?.error) return false;
+        return persistSession();
       } catch {
         return false;
       }
     },
-    [persistUser]
+    [persistSession]
   );
 
   const logout = useCallback(async () => {
@@ -594,6 +619,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
         user,
         state,
         login,
+        completeTwoFactor,
         logout,
         createLead,
         updateLead,

@@ -6,20 +6,12 @@ export const revalidate = 0;
 
 const iconSizes = [16, 32, 48, 64, 96, 180, 192, 512] as const;
 
-const icons = iconSizes.flatMap((size) => [
-  {
-    src: `/favicon-dark-${size}.png`,
-    sizes: `${size}x${size}`,
-    type: 'image/png',
-    purpose: 'any',
-  },
-  {
-    src: `/favicon-light-${size}.png`,
-    sizes: `${size}x${size}`,
-    type: 'image/png',
-    purpose: 'any',
-  },
-]);
+const icons = iconSizes.map((size) => ({
+  src: `/favicon-${size}.png`,
+  sizes: `${size}x${size}`,
+  type: 'image/png',
+  purpose: 'any',
+}));
 
 export async function GET() {
   return NextResponse.json({

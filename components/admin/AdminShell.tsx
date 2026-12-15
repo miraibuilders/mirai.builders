@@ -23,6 +23,7 @@ import {
   Radar,
   RotateCcw,
   Search,
+  ShieldCheck,
   Send,
   Sliders,
   UserPlus,
@@ -78,6 +79,8 @@ function NavIcon({ name, className = 'w-4 h-4' }: { name: NavItem['icon']; class
       return <Send className={className} aria-hidden="true" />;
     case 'settings':
       return <Sliders className={className} aria-hidden="true" />;
+    case 'security':
+      return <ShieldCheck className={className} aria-hidden="true" />;
   }
 }
 

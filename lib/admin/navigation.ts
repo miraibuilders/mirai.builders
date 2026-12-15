@@ -20,7 +20,8 @@ export interface NavItem {
     | 'discovery'
     | 'campaigns'
     | 'sends'
-    | 'settings';
+    | 'settings'
+    | 'security';
   roles: AdminRole[];
 }
 
@@ -145,6 +146,13 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     roles: ['admin'],
   },
   {
+    label: 'Access & security',
+    href: '/admin/security',
+    group: 'Admin',
+    icon: 'security',
+    roles: ['admin'],
+  },
+  {
     label: 'UI kit',
     href: '/ui-kit',
     group: 'Admin',
@@ -221,6 +229,7 @@ const ROUTE_LABELS: Record<string, string> = {
   media: 'Media',
   settings: 'Settings',
   dnc: 'DNC',
+  security: 'Access & security',
   'ui-kit': 'UI kit',
 };
 

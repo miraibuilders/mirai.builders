@@ -8,20 +8,20 @@ We help Japanese small and medium businesses with website builds, passive health
 legacy migration, maintenance, small internal systems, and fixed-price retainers.
 
 ### Key Pages
-- https://mirailab.jp/ — Homepage
-- https://mirailab.jp/about — About us (Mika + two senior engineers)
-- https://mirailab.jp/services — Services: website builds, health checks, legacy migration, internal systems, retainers
-- https://mirailab.jp/work — Portfolio and case studies
-- https://mirailab.jp/blog — Blog and insights
-- https://mirailab.jp/contact — Contact request form
-- https://mirailab.jp/privacy — Privacy policy (APPI, 特定電子メール法)
-- https://mirailab.jp/terms — Terms of service
-- https://mirailab.jp/bot — Passive inspection bot documentation & domain opt-out
-- https://mirailab.jp/privacy/leadbot — Lead Bot privacy & transparency notice
-- https://mirailab.jp/privacy/request — Privacy / erasure request form
-- https://mirailab.jp/u/[token] — One-click unsubscribe
-- https://mirailab.jp/r/[token] — Click tracking redirect
-- https://mirailab.jp/optin/[token] — Public opt-in page
+- https://mirai.builders/ — Homepage
+- https://mirai.builders/about — About us (Mika + two senior engineers)
+- https://mirai.builders/services — Services: website builds, health checks, legacy migration, internal systems, retainers
+- https://mirai.builders/work — Portfolio and case studies
+- https://mirai.builders/blog — Blog and insights
+- https://mirai.builders/contact — Contact request form
+- https://mirai.builders/privacy — Privacy policy (APPI, 特定電子メール法)
+- https://mirai.builders/terms — Terms of service
+- https://mirai.builders/bot — Passive inspection bot documentation & domain opt-out
+- https://mirai.builders/privacy/leadbot — Lead Bot privacy & transparency notice
+- https://mirai.builders/privacy/request — Privacy / erasure request form
+- https://mirai.builders/u/[token] — One-click unsubscribe
+- https://mirai.builders/r/[token] — Click tracking redirect
+- https://mirai.builders/optin/[token] — Public opt-in page
 
 ### Lead Bot (B2B outreach system)
 - Country-first, Japan-priority lead discovery and enrichment

@@ -2,9 +2,10 @@ export const runtime = 'nodejs';
 import { NextResponse } from 'next/server';
 import { db } from '@/db';
 import { lbAdminIpAllowlist } from '@/db/schema/leadbot';
-import { eq, desc, ilike, or } from 'drizzle-orm';
+import { and, eq, desc, ilike, or } from 'drizzle-orm';
 import { requireAdmin } from '@/lib/leadbot/guard';
 import { writeAudit } from '@/lib/leadbot/audit';
+import { normalizeIp } from '@/lib/admin/ip';
 
 export async function GET(req: Request) {
   const guard = await requireAdmin(req);
@@ -20,7 +21,7 @@ export async function GET(req: Request) {
     if (active !== null) conditions.push(eq(lbAdminIpAllowlist.active, active === 'true'));
 
     const ips = await db.select().from(lbAdminIpAllowlist)
-      .where(conditions.length > 0 ? or(...conditions) : undefined)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(lbAdminIpAllowlist.addedAt))
       .limit(100);
 
@@ -38,14 +39,24 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { ipAddress, label, expiresAt } = body;
+    const normalizedIp = normalizeIp(ipAddress);
 
-    if (!ipAddress) return NextResponse.json({ error: 'ipAddress required' }, { status: 400 });
+    if (!normalizedIp) return NextResponse.json({ error: 'A valid IPv4 or IPv6 address is required' }, { status: 400 });
 
     const [entry] = await db.insert(lbAdminIpAllowlist).values({
-      ipAddress,
+      ipAddress: normalizedIp,
       label,
       addedBy: guard.user.email,
       expiresAt: expiresAt ? new Date(expiresAt) : null,
+    }).onConflictDoUpdate({
+      target: lbAdminIpAllowlist.ipAddress,
+      set: {
+        active: true,
+        label: label ?? null,
+        expiresAt: expiresAt ? new Date(expiresAt) : null,
+        addedBy: guard.user.email,
+        addedAt: new Date(),
+      },
     }).returning();
 
     await writeAudit({
@@ -54,7 +65,7 @@ export async function POST(req: Request) {
       action: 'admin_ip.create',
       entityType: 'admin_ip',
       entityId: entry.id,
-      after: { ipAddress, label },
+      after: { ipAddress: normalizedIp, label },
     });
 
     return NextResponse.json(entry, { status: 201 });

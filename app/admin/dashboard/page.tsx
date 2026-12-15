@@ -11,6 +11,7 @@ import {
   Mail,
   Receipt,
   ShieldAlert,
+  ShieldCheck,
   UserPlus,
 } from 'lucide-react';
 import { useAdminStore } from '@/components/admin/AdminStoreProvider';
@@ -135,6 +136,31 @@ export default function DashboardPage() {
           href="/documents"
         />
       </div>
+
+      {role === 'admin' && (
+        <section className="flex flex-col gap-4 rounded-2xl border border-[#C9D8F5] bg-[#F7FAFF] p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#2A6BFF]/10 text-[#1F55D6]">
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#1F55D6]">
+                Access & security
+              </p>
+              <h2 className="mt-1 font-display text-base font-semibold text-[#0A1530]">
+                Invite a teammate with a one-time link and QR code
+              </h2>
+              <p className="mt-1 text-sm text-[#4C5E7D]">
+                The link authorizes only the IP that confirms it, emails credentials to the invited address, and requires TOTP enrollment.
+              </p>
+            </div>
+          </div>
+          <ButtonLink href="/admin/security" variant="primary" className="shrink-0">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Create access link</span>
+          </ButtonLink>
+        </section>
+      )}
 
       {/* Pipeline Velocity Bar */}
       <section className="rounded-2xl border border-[#D4E0F5] bg-white p-5 shadow-[0_1px_2px_rgba(10,21,48,0.03)]">

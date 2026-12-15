@@ -99,3 +99,23 @@ Two additive columns on existing `leads` table: `prospect_id`, `country_code`.
 ## Support
 
 Internal only. Contact the MIRAI Lab engineering team for access or issues.
+
+## SEO / Growth / Ops (2026)
+
+- SEO strategy: `docs/SEO-STRATEGY-2026.md`
+- Marketing action plan: `docs/MARKETING-ACTION-PLAN.md`
+- Pitch/report: `docs/PITCH-REPORT.md`
+- Lighthouse/SEO report: `docs/SEO-REPORT-2026-12-15.md`
+
+### Commands
+```bash
+npm run lint && npm run typecheck && npm run build
+BASE_URL=http://localhost:3101 npm run seo:audit
+SITE_URL=https://mirai.builders INDEXNOW_KEY=<key> npm run seo:ping
+```
+
+### Admin access (production)
+- Set `ADMIN_ALLOWED_IPS`, `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD`, `BETTER_AUTH_*`, `DATABASE_URL`, SMTP.
+- Run `node scripts/apply-schema.js && npm run auth:seed` (or `npx tsx scripts/seed-production-users.ts` for fresh role accounts; writes local `accounts.txt`, gitignored).
+- Sign in from allowlisted IP and enroll TOTP 2FA at `/admin/security`.
+- Use invite links/QR for new trusted devices; live email remains dry-run unless SMTP is configured and approved.
