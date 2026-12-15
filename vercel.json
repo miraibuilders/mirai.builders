@@ -49,5 +49,11 @@
       "permanent": true
     }
   ],
-  "rewrites": []
+  "rewrites": [],
+  "crons": [
+    {
+      "path": "/api/cron/seo-ping",
+      "schedule": "0 18 * * *"
+    }
+  ]
 }

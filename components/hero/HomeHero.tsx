@@ -1,14 +1,16 @@
 'use client';
 
 import React from 'react';
+import dynamic from 'next/dynamic';
 import { ArrowDown } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useLocale } from '@/components/providers/LocaleProvider';
-import { OrbitalDawnCanvas } from '@/components/hero/OrbitalDawnCanvas';
 import { HealthCheckComposer } from '@/components/hero/HealthCheckComposer';
-import { CipherText } from '@/components/brand/CipherText';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
-import { EASE_OUT_EXPO } from '@/lib/motion';
+
+const OrbitalDawnCanvas = dynamic(
+  () => import('@/components/hero/OrbitalDawnCanvas').then((m) => m.OrbitalDawnCanvas),
+  { ssr: false },
+);
 
 export function HomeHero() {
   const { locale, setCommandOpen } = useLocale();
@@ -44,12 +46,7 @@ export function HomeHero() {
       {/* Opening Dawn Statement & Primary Free Website Health Check */}
       <div className="relative z-10 mx-auto w-full max-w-[1200px] my-auto pb-8 sm:pb-14">
         <div className="max-w-4xl">
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
-            className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4 sm:mb-5"
-          >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4 sm:mb-5">
             <span className="text-xs font-medium uppercase tracking-[0.16em] text-[#7FA6FF] whitespace-nowrap">
               FIRST LIGHT / 夜明け
             </span>
@@ -61,13 +58,9 @@ export function HomeHero() {
                 ? '日本の中小企業向け技術パートナー'
                 : 'Engineering, Security & AI for Japanese SMBs'}
             </LocaleSwap>
-          </motion.div>
+          </div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.52, delay: 0.05, ease: EASE_OUT_EXPO }}
-          >
+          <div>
             <h1
               className={`font-display font-medium text-balance text-[2.35rem] sm:text-[3.85rem] lg:text-[5rem] leading-[1.08] text-[#F5F8FD] ${
                 locale === 'ja' ? 'jp-headline' : 'en-headline'
@@ -75,22 +68,18 @@ export function HomeHero() {
             >
               {locale === 'ja' ? (
                 <>
-                  <CipherText text="今のシステムを、" />
+                  <span>今のシステムを、</span>
                   <br className="hidden sm:inline" />
-                  <span className="font-jp-mincho font-medium text-[#5C93FF]">
-                    <CipherText text="未来" />
-                  </span>
-                  <CipherText text="へ。" />
+                  <span className="font-jp-mincho font-medium text-[#5C93FF]">未来</span>
+                  <span>へ。</span>
                 </>
               ) : (
                 <>
-                  <CipherText text="Today's systems, " />
+                  <span>Today&apos;s systems, </span>
                   <br className="hidden sm:inline" />
-                  <CipherText text="ready for " />
-                  <em className="italic font-medium text-[#5C93FF]">
-                    <CipherText text="what comes next" />
-                  </em>
-                  <CipherText text="." />
+                  <span>ready for </span>
+                  <em className="italic font-medium text-[#5C93FF]">what comes next</em>
+                  <span>.</span>
                 </>
               )}
             </h1>
@@ -106,20 +95,15 @@ export function HomeHero() {
                   : 'From zero-downtime legacy modernization to direct security patching and grounded Japanese AI—delivered by a small, candid engineering team you can talk to directly.'}
               </p>
             </LocaleSwap>
-          </motion.div>
+          </div>
         </div>
 
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.52, delay: 0.12, ease: EASE_OUT_EXPO }}
-          className="mt-7 sm:mt-10"
-        >
+        <div className="mt-7 sm:mt-10">
           <HealthCheckComposer
             enableMobileDock
             mobileDockAnchorId="hero-dawn-stage"
           />
-        </motion.div>
+        </div>
       </div>
 
       {/* Quiet Bottom Horizon Edge Cue */}

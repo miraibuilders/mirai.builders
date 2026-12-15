@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import './globals.css';
 import { LocaleProvider } from '@/components/providers/LocaleProvider';
 import { MotionShell } from '@/components/providers/MotionShell';
-import { CommandPalette } from '@/components/chrome/CommandPalette';
+import { DeferredCommandPalette } from '@/components/chrome/DeferredCommandPalette';
 import { HorizonScrollRail } from '@/components/brand/HorizonScrollRail';
 import { AdminStoreProvider } from '@/components/admin/AdminStoreProvider';
 import { LeadBotStoreProvider } from '@/components/leadbot/LeadBotStoreProvider';
@@ -42,7 +42,7 @@ export default function RootLayout({
               <MotionShell>
                 <HorizonScrollRail />
                 {children}
-                <CommandPalette />
+                <DeferredCommandPalette />
               </MotionShell>
             </LeadBotStoreProvider>
           </AdminStoreProvider>

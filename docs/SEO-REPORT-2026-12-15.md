@@ -8,22 +8,29 @@
 - Fixed robots policy (`/admin`, `/login`, `/api`, token routes disallowed; sitemap/llms allowed).
 - Added `/llms.txt` route (and kept `/api/llms`) for AI/LLM discovery.
 - Added SEO smoke scripts and IndexNow/sitemap ping tooling.
+- Added authenticated `/api/cron/seo-ping` endpoint and daily Vercel Cron schedule (unauthorized request returns 401).
 - Fixed public console 401 noise by gating LeadBot/Admin store fetches to workspace routes.
 - Fixed Vercel analytics scripts causing local 404 console errors (load only on Vercel).
 - Fixed stale Vercel rewrite targets (`/api/sitemap`, `/api/robots` -> removed; app routes handle `/sitemap.xml`, `/robots.txt`).
 
-## Lighthouse (local production build, mobile emulation, clean server)
-Home `/` (http://localhost:3101, after fixes):
-- Performance: 85
-- Accessibility: 100
-- Best Practices: 100
-- SEO: 100
+## Lighthouse (local production build, clean server)
+Home `/` (http://localhost:3101, after performance pass):
+- Mobile emulation: Performance 83–89 across repeated runs (last 88), Accessibility 100, Best Practices 100, SEO 100.
+- Desktop preset: Performance 100, Accessibility 100, Best Practices 100, SEO 100.
+- Mobile metrics (last run): FCP 1.2s, LCP 3.1s, TBT 290ms, CLS 0, Speed Index 1.6s.
 
-## Remaining to reach 100/100 Performance
-- LCP 3.6s on mobile emulation (main bottleneck): reduce hero JS/animation cost, defer non-critical motion, optimize font loading strategy, consider lighter hero visual effects on mobile.
-- Unused JS ~21 KiB and legacy polyfills ~12 KiB (small): audit bundle/chunk splitting.
-- Forced reflow / network dependency tree warnings: optimize animation/layout reads and preload strategy.
-- Production CDN/caching/H2/H3 will improve real-world scores vs local standalone.
+Performance changes made:
+- Removed motion-gated initial paint from hero headline/body and cipher text on first load.
+- Lazy-loaded the dawn canvas and below-the-fold sections.
+- Replaced route transition and scroll rail motion primitives with CSS animations.
+- Deferred the command palette until opened.
+- Homepage first-load JS reduced to ~209 kB (from ~226 kB before the SEO/performance pass).
+
+## Remaining to reach 100/100 Mobile Performance
+- LCP 3.1s and TBT 290ms are still above the 100-score thresholds under simulated mobile throttling.
+- Unused JS ~21 KiB and legacy polyfills ~11 KiB remain.
+- Production CDN/caching/H2/H3 and real device profiles should be measured before further destructive visual tradeoffs.
+- Keep desktop 100 base; optimize hero hydration and shared motion chunks if mobile 100 becomes mandatory.
 
 ## Security/admin hardening status
 - DB migration for 2FA + admin invites applied locally.
