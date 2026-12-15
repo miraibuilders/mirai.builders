@@ -4,8 +4,6 @@ import { LocaleProvider } from '@/components/providers/LocaleProvider';
 import { MotionShell } from '@/components/providers/MotionShell';
 import { DeferredCommandPalette } from '@/components/chrome/DeferredCommandPalette';
 import { HorizonScrollRail } from '@/components/brand/HorizonScrollRail';
-import { AdminStoreProvider } from '@/components/admin/AdminStoreProvider';
-import { LeadBotStoreProvider } from '@/components/leadbot/LeadBotStoreProvider';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { baseMetadata } from '@/lib/config/seo';
@@ -37,15 +35,11 @@ export default function RootLayout({
       >
         <StructuredData />
         <LocaleProvider>
-          <AdminStoreProvider>
-            <LeadBotStoreProvider>
-              <MotionShell>
-                <HorizonScrollRail />
-                {children}
-                <DeferredCommandPalette />
-              </MotionShell>
-            </LeadBotStoreProvider>
-          </AdminStoreProvider>
+          <MotionShell>
+            <HorizonScrollRail />
+            {children}
+            <DeferredCommandPalette />
+          </MotionShell>
         </LocaleProvider>
         {process.env.VERCEL ? (
           <>

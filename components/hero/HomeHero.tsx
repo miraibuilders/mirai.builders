@@ -1,11 +1,12 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { ArrowDown } from 'lucide-react';
-import { useLocale } from '@/components/providers/LocaleProvider';
+import { useLocale, usePerformanceProfile } from '@/components/providers/LocaleProvider';
 import { HealthCheckComposer } from '@/components/hero/HealthCheckComposer';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { OrbitalDawnFallback } from '@/components/hero/OrbitalDawnFallback';
 
 const OrbitalDawnCanvas = dynamic(
   () => import('@/components/hero/OrbitalDawnCanvas').then((m) => m.OrbitalDawnCanvas),
@@ -14,6 +15,28 @@ const OrbitalDawnCanvas = dynamic(
 
 export function HomeHero() {
   const { locale, setCommandOpen } = useLocale();
+  const perf = usePerformanceProfile();
+  const canvasEligible = perf.enableHeroWebGL && perf.cityLightCount > 0;
+  const [deferredReady, setDeferredReady] = useState(false);
+
+  useEffect(() => {
+    if (!canvasEligible) return;
+    const w = window as Window & { requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+    let timeoutId: number | null = null;
+    let idleId: number | null = null;
+    const enable = () => setDeferredReady(true);
+    if (typeof w.requestIdleCallback === 'function') {
+      idleId = w.requestIdleCallback(enable, { timeout: 1200 });
+    } else {
+      timeoutId = window.setTimeout(enable, 700);
+    }
+    return () => {
+      if (idleId !== null && typeof w.cancelIdleCallback === 'function') w.cancelIdleCallback(idleId);
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    };
+  }, [canvasEligible]);
+
+  const showCanvas = canvasEligible && deferredReady;
 
   const scrollToNextSection = () => {
     const hero = document.getElementById('hero-dawn-stage');
@@ -30,7 +53,8 @@ export function HomeHero() {
       className="relative min-h-[100svh] w-full overflow-hidden bg-[#030916] text-[#F5F8FD] flex flex-col justify-between pt-24 pb-8 sm:pt-28 sm:pb-12 lg:pb-14 px-5 sm:px-10 lg:px-16"
     >
       {/* Adaptive curved dawn horizon shader (with instant pure-CSS orbital limb fallback) */}
-      <OrbitalDawnCanvas />
+      <OrbitalDawnFallback />
+      {showCanvas ? <OrbitalDawnCanvas /> : null}
       <div className="pointer-events-none absolute inset-0 noise-overlay" aria-hidden="true" />
 
       {/* Measured contrast scrims preserving headline clarity over the sunrise glow */}

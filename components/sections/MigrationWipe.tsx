@@ -2,11 +2,12 @@
 
 import React, { useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
-import { motion } from 'motion/react';
+
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { BlueVoiceHeading } from '@/components/brand/BlueVoiceHeading';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
-import { EASE_OUT_EXPO, SPRING_SNAPPY, VIEWPORT_ONCE } from '@/lib/motion';
+import { Reveal } from '@/components/brand/Reveal';
+
 
 const PRESETS = [
   { id: 'before', value: 86, ja: '刷新前', en: 'Legacy' },
@@ -62,9 +63,7 @@ export function MigrationWipe() {
                     }`}
                   >
                     {isClose && (
-                      <motion.span
-                        layoutId="wipe-preset-pill"
-                        transition={SPRING_SNAPPY}
+                      <span
                         className="absolute inset-0 rounded-md bg-[#2A6BFF] z-0"
                         aria-hidden="true"
                       />
@@ -83,13 +82,7 @@ export function MigrationWipe() {
         </div>
 
         {/* Wipe Panel */}
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={VIEWPORT_ONCE}
-          transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-          className="relative rounded-2xl satin-panel overflow-hidden select-none"
-        >
+        <Reveal y={16} className="relative rounded-2xl satin-panel overflow-hidden select-none">
           <div className="relative min-h-[380px] sm:min-h-[420px]">
             {/* MODERN LAYER (Right / Full background revealed behind horizon) */}
             <div className="absolute inset-0 bg-[#051028] p-6 sm:p-8 flex flex-col justify-between">
@@ -275,7 +268,7 @@ export function MigrationWipe() {
               style={{ left: `${splitPercent}%` }}
             />
           </div>
-        </motion.div>
+        </Reveal>
 
         {/* Architectural Before -> After Delta Readout */}
         <div className="mt-5 grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-5">

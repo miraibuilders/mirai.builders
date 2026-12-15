@@ -85,6 +85,7 @@ export function SecurityPanel({
   const [notice, setNotice] = useState('');
   const [setup, setSetup] = useState<{ totpUri: string; qrDataUrl: string; backupCodes: string[] } | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[] | null>(null);
+  const [passwordChange, setPasswordChange] = useState({ current: '', next: '', confirm: '' });
 
   const [invites, setInvites] = useState<InviteRow[]>([]);
   const [allowlist, setAllowlist] = useState<AllowlistRow[]>([]);
@@ -193,6 +194,44 @@ export function SecurityPanel({
       router.refresh();
     } catch {
       setError('Could not disable two-factor authentication.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const changePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setNotice('');
+    if (passwordChange.next !== passwordChange.confirm) {
+      setError('新しいパスワードが一致しません。');
+      return;
+    }
+    if (passwordChange.next.length < 12) {
+      setError('新しいパスワードは12文字以上にしてください。');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: passwordChange.current,
+          newPassword: passwordChange.next,
+          revokeOtherSessions: true,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.message || data?.error || 'Could not change the password.');
+        return;
+      }
+      setPasswordChange({ current: '', next: '', confirm: '' });
+      setNotice('Password changed. Other sessions were signed out.');
+      router.refresh();
+    } catch {
+      setError('Could not change the password.');
     } finally {
       setBusy(false);
     }
@@ -515,6 +554,72 @@ export function SecurityPanel({
           </ul>
         </section>
       </div>
+
+      <section className="rounded-2xl border border-[#D4E0F5] bg-white p-5 shadow-[0_1px_2px_rgba(10,21,48,0.03)]">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#1F55D6]">
+              Password
+            </p>
+            <h2 className="mt-1 font-display text-lg font-semibold text-[#0A1530]">
+              Change your password
+            </h2>
+            <p className="mt-1 text-sm text-[#4C5E7D]">
+              Use at least 12 characters. Changing the password signs out your other sessions.
+            </p>
+          </div>
+        </div>
+        <form onSubmit={changePassword} className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3B4E6E]" htmlFor="password-current">Current password</label>
+            <input
+              id="password-current"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={passwordChange.current}
+              onChange={(e) => setPasswordChange((v) => ({ ...v, current: e.target.value }))}
+              className="h-10 w-full rounded-lg border border-[#C9D8F5] bg-white px-3 text-sm text-[#0A1530] focus:outline-none focus:ring-2 focus:ring-[#2A6BFF]/30"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3B4E6E]" htmlFor="password-next">New password</label>
+            <input
+              id="password-next"
+              type="password"
+              required
+              minLength={12}
+              autoComplete="new-password"
+              value={passwordChange.next}
+              onChange={(e) => setPasswordChange((v) => ({ ...v, next: e.target.value }))}
+              className="h-10 w-full rounded-lg border border-[#C9D8F5] bg-white px-3 text-sm text-[#0A1530] focus:outline-none focus:ring-2 focus:ring-[#2A6BFF]/30"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#3B4E6E]" htmlFor="password-confirm">Confirm new password</label>
+            <input
+              id="password-confirm"
+              type="password"
+              required
+              minLength={12}
+              autoComplete="new-password"
+              value={passwordChange.confirm}
+              onChange={(e) => setPasswordChange((v) => ({ ...v, confirm: e.target.value }))}
+              className="h-10 w-full rounded-lg border border-[#C9D8F5] bg-white px-3 text-sm text-[#0A1530] focus:outline-none focus:ring-2 focus:ring-[#2A6BFF]/30"
+            />
+          </div>
+          <div className="flex items-end md:col-span-3">
+            <button
+              type="submit"
+              disabled={busy || !passwordChange.current || passwordChange.next.length < 12 || passwordChange.next !== passwordChange.confirm}
+              className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-[#2A6BFF] px-4 text-sm font-semibold text-white hover:bg-[#1F55D6] disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <KeyRound className="h-4 w-4" aria-hidden="true" />}
+              Update password
+            </button>
+          </div>
+        </form>
+      </section>
 
       <section className="rounded-2xl border border-[#D4E0F5] bg-white p-5 shadow-[0_1px_2px_rgba(10,21,48,0.03)]">
         <div className="flex flex-wrap items-start justify-between gap-3">

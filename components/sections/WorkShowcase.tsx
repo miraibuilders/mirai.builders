@@ -3,10 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
-import { motion } from 'motion/react';
+
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { BlueVoiceHeading } from '@/components/brand/BlueVoiceHeading';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { CASE_STUDIES, type CaseStudy } from '@/lib/content/work';
 
 export function WorkCard({
@@ -21,17 +22,7 @@ export function WorkCard({
   const { locale } = useLocale();
 
   return (
-    <motion.div
-      initial={immediate ? false : { opacity: 0, y: 18 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.08 }}
-      transition={{
-        duration: 0.48,
-        delay: (index % 2) * 0.08,
-        ease: [0.16, 1, 0.3, 1],
-      }}
-      className="h-full"
-    >
+    <Reveal immediate={immediate} delay={(index % 2) * 80} y={18} className="h-full">
       <Link
         href={`/work/${study.slug}`}
         className="group relative h-full rounded-2xl paper-card p-6 sm:p-8 flex flex-col justify-between overflow-hidden"
@@ -117,7 +108,7 @@ export function WorkCard({
           </div>
         </div>
       </Link>
-    </motion.div>
+    </Reveal>
   );
 }
 

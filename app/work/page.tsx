@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+
 import { SiteHeader } from '@/components/chrome/SiteHeader';
 import { SiteFooter } from '@/components/chrome/SiteFooter';
 import { PageMasthead } from '@/components/sections/PageMasthead';
@@ -9,7 +9,7 @@ import { WorkCard } from '@/components/sections/WorkShowcase';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { CASE_STUDIES } from '@/lib/content/work';
 import type { ServiceLine } from '@/lib/i18n/types';
-import { EASE_OUT_EXPO, SPRING_SNAPPY } from '@/lib/motion';
+
 
 const FILTERS: { id: 'all' | ServiceLine; ja: string; en: string }[] = [
   { id: 'all', ja: 'すべて', en: 'All work' },
@@ -65,9 +65,7 @@ export default function WorkIndexPage() {
                   }`}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="work-filter-pill"
-                      transition={SPRING_SNAPPY}
+                    <span
                       aria-hidden="true"
                       className="absolute inset-0 rounded-lg bg-[#2A6BFF] z-0"
                     />
@@ -83,20 +81,14 @@ export default function WorkIndexPage() {
           data-hour="day"
           className="bg-[#F5F8FD] text-[#0A1530] py-20 sm:py-28 lg:py-32 px-5 sm:px-10 lg:px-16"
         >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={filter}
-              initial={{ opacity: 0, y: 12, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.99 }}
-              transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
-              className="mx-auto max-w-[1200px] grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-7 will-change-transform"
-            >
-              {visible.map((study, idx) => (
-                <WorkCard key={study.slug} study={study} index={idx} immediate />
-              ))}
-            </motion.div>
-          </AnimatePresence>
+          <div
+            key={filter}
+            className="mx-auto max-w-[1200px] grid grid-cols-1 lg:grid-cols-2 gap-6 lg:gap-7 reveal-fade-up"
+          >
+            {visible.map((study, idx) => (
+              <WorkCard key={study.slug} study={study} index={idx} immediate />
+            ))}
+          </div>
         </section>
       </main>
       <SiteFooter />

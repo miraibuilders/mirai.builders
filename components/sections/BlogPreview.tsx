@@ -3,10 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
-import { motion } from 'motion/react';
+
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { BlueVoiceHeading } from '@/components/brand/BlueVoiceHeading';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { listArticlesSync, type BlogArticle } from '@/lib/content/blog';
 
 export function ArticleCard({
@@ -27,17 +28,7 @@ export function ArticleCard({
         : { ja: 'AI・Web', en: 'AI & Web' };
 
   return (
-    <motion.div
-      initial={immediate ? false : { opacity: 0, y: 16 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.08 }}
-      transition={{
-        duration: 0.45,
-        delay: (index % 3) * 0.06,
-        ease: [0.16, 1, 0.3, 1],
-      }}
-      className="h-full"
-    >
+    <Reveal immediate={immediate} delay={(index % 3) * 60} y={16} className="h-full">
       <Link
         href={`/blog/${article.slug}`}
         className="group h-full rounded-2xl paper-card p-6 sm:p-7 flex flex-col justify-between"
@@ -90,7 +81,7 @@ export function ArticleCard({
           />
         </div>
       </Link>
-    </motion.div>
+    </Reveal>
   );
 }
 

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+
 import { SiteHeader } from '@/components/chrome/SiteHeader';
 import { SiteFooter } from '@/components/chrome/SiteFooter';
 import { PageMasthead } from '@/components/sections/PageMasthead';
@@ -12,7 +12,7 @@ import { LocaleSwap } from '@/components/brand/LocaleSwap';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { listArticlesSync } from '@/lib/content/blog';
 import type { ServiceLine } from '@/lib/i18n/types';
-import { EASE_OUT_EXPO, SPRING_SNAPPY } from '@/lib/motion';
+
 
 const BLOG_FILTERS: { id: 'all' | ServiceLine; ja: string; en: string }[] = [
   { id: 'all', ja: 'すべて', en: 'All notes' },
@@ -108,9 +108,7 @@ export default function BlogIndexPage() {
                   }`}
                 >
                   {active && (
-                    <motion.span
-                      layoutId="blog-filter-pill"
-                      transition={SPRING_SNAPPY}
+                    <span
                       aria-hidden="true"
                       className="absolute inset-0 rounded-lg bg-[#2A6BFF] z-0"
                     />
@@ -126,20 +124,14 @@ export default function BlogIndexPage() {
           data-hour="day"
           className="bg-[#F5F8FD] text-[#0A1530] py-20 sm:py-28 lg:py-32 px-5 sm:px-10 lg:px-16"
         >
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={filter}
-              initial={{ opacity: 0, y: 12, scale: 0.985 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: -8, scale: 0.99 }}
-              transition={{ duration: 0.26, ease: EASE_OUT_EXPO }}
-              className="mx-auto max-w-[1200px] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7 will-change-transform"
-            >
-              {filtered.map((article, idx) => (
-                <ArticleCard key={article.slug} article={article} index={idx} immediate />
-              ))}
-            </motion.div>
-          </AnimatePresence>
+          <div
+            key={filter}
+            className="mx-auto max-w-[1200px] grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-7 reveal-fade-up"
+          >
+            {filtered.map((article, idx) => (
+              <ArticleCard key={article.slug} article={article} index={idx} immediate />
+            ))}
+          </div>
         </section>
       </main>
       <SiteFooter />

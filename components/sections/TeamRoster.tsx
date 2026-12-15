@@ -2,12 +2,13 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { motion } from 'motion/react';
+
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { BlueVoiceHeading } from '@/components/brand/BlueVoiceHeading';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { TEAM_MEMBERS } from '@/lib/config/team';
-import { EASE_OUT_EXPO, VIEWPORT_ONCE } from '@/lib/motion';
+
 
 export function TeamRoster() {
   const { locale } = useLocale();
@@ -44,16 +45,8 @@ export function TeamRoster() {
           {TEAM_MEMBERS.map((member, idx) => {
             const isSelected = selectedId === member.id;
             return (
-              <motion.article
-                key={member.id}
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={VIEWPORT_ONCE}
-                transition={{
-                  duration: 0.46,
-                  delay: idx * 0.07,
-                  ease: EASE_OUT_EXPO,
-                }}
+              <Reveal key={member.id} delay={idx * 70} y={18}>
+              <article
                 onMouseEnter={() => setSelectedId(member.id)}
                 onClick={() => setSelectedId(member.id)}
                 className={`tap-press group rounded-2xl paper-card overflow-hidden flex flex-col h-full transition-colors duration-300 cursor-pointer ${
@@ -102,7 +95,8 @@ export function TeamRoster() {
                     </p>
                   </LocaleSwap>
                 </div>
-              </motion.article>
+              </article>
+              </Reveal>
             );
           })}
         </div>

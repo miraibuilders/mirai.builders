@@ -19,6 +19,10 @@ const PUBLIC_PATH_PREFIXES = [
   '/privacy',
   '/terms',
   '/bot',
+  '/forgot-password',
+  '/reset-password',
+  '/api/auth/request-password-reset',
+  '/api/auth/reset-password',
   '/access/',
   '/u/',
   '/r/',
@@ -77,8 +81,11 @@ export async function middleware(request: NextRequest) {
   const isLoginRoute = pathname === '/login';
   const isAuthApi = pathname.startsWith('/api/auth');
   const isInviteRedeemApi = pathname.startsWith('/api/admin/access/redeem');
+  const isPasswordResetApi =
+    pathname.startsWith('/api/auth/request-password-reset') ||
+    pathname.startsWith('/api/auth/reset-password');
 
-  if (isInviteRedeemApi) {
+  if (isInviteRedeemApi || isPasswordResetApi) {
     return NextResponse.next();
   }
 

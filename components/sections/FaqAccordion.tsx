@@ -2,12 +2,11 @@
 
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { BlueVoiceHeading } from '@/components/brand/BlueVoiceHeading';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { HOME_FAQS } from '@/lib/content/faq';
-import { EASE_OUT_EXPO, SPRING_SNAPPY, VIEWPORT_ONCE } from '@/lib/motion';
 
 export function FaqAccordion() {
   const { locale } = useLocale();
@@ -15,6 +14,7 @@ export function FaqAccordion() {
 
   return (
     <section
+      id="faq"
       data-hour="day"
       className="bg-[#F5F8FD] text-[#0A1530] py-20 sm:py-28 lg:py-32 px-5 sm:px-10 lg:px-16 border-t border-[#C9D8F5]"
     >
@@ -38,81 +38,53 @@ export function FaqAccordion() {
           {HOME_FAQS.map((item, idx) => {
             const isOpen = openId === item.id;
             return (
-              <motion.div
-                key={item.id}
-                initial={{ opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={VIEWPORT_ONCE}
-                transition={{
-                  duration: 0.42,
-                  delay: Math.min(idx * 0.04, 0.2),
-                  ease: EASE_OUT_EXPO,
-                }}
-                className="relative py-5 sm:py-6 pl-4 sm:pl-5 transition-colors"
-              >
-                {isOpen && (
-                  <motion.span
-                    layoutId="faq-active-bar"
-                    transition={SPRING_SNAPPY}
+              <Reveal key={item.id} delay={Math.min(idx * 40, 200)} y={12}>
+                <div className="relative py-5 sm:py-6 pl-4 sm:pl-5 transition-colors">
+                  <span
                     aria-hidden="true"
-                    className="absolute left-0 top-5 bottom-5 w-[2.5px] rounded-full bg-gradient-to-b from-[#269AD9] via-[#2A6BFF] to-[#7FA6FF]"
+                    className={`absolute left-0 top-5 bottom-5 w-[2.5px] rounded-full bg-gradient-to-b from-[#269AD9] via-[#2A6BFF] to-[#7FA6FF] transition-opacity duration-200 ${isOpen ? 'opacity-100' : 'opacity-0'}`}
                   />
-                )}
-                <button
-                  type="button"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenId(isOpen ? null : item.id)}
-                  className="tap-press w-full text-left flex items-center justify-between gap-4 py-1 focus:outline-none group cursor-pointer"
-                >
-                  <LocaleSwap className="flex-1 min-w-0">
-                    <span
-                      className={`font-display text-base sm:text-lg font-medium transition-colors duration-200 ${
-                        isOpen
-                          ? 'text-[#1F55D6]'
-                          : 'text-[#0A1530] group-hover:text-[#1F55D6]'
-                      } ${locale === 'ja' ? 'jp-headline' : 'en-headline'}`}
-                    >
-                      {item.question[locale]}
-                    </span>
-                  </LocaleSwap>
-                  <motion.span
-                    animate={{ rotate: isOpen ? 180 : 0 }}
-                    transition={SPRING_SNAPPY}
-                    aria-hidden="true"
-                    className={`w-8 h-8 rounded-full border shrink-0 inline-flex items-center justify-center transition-colors duration-200 ${
-                      isOpen
-                        ? 'border-[#2A6BFF]/40 bg-[#2A6BFF]/10 text-[#1F55D6]'
-                        : 'border-[#C9D8F5] bg-white/80 text-[#5B6B86] group-hover:border-[#2A6BFF]/35 group-hover:text-[#1F55D6]'
-                    }`}
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenId(isOpen ? null : item.id)}
+                    className="tap-press w-full text-left flex items-center justify-between gap-4 py-1 focus:outline-none group cursor-pointer"
                   >
-                    <ChevronDown className="w-4 h-4" />
-                  </motion.span>
-                </button>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      key="faq-body"
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
-                      className="overflow-hidden"
+                    <LocaleSwap className="flex-1 min-w-0">
+                      <span
+                        className={`font-display text-base sm:text-lg font-medium transition-colors duration-200 ${
+                          isOpen
+                            ? 'text-[#1F55D6]'
+                            : 'text-[#0A1530] group-hover:text-[#1F55D6]'
+                        } ${locale === 'ja' ? 'jp-headline' : 'en-headline'}`}
+                      >
+                        {item.question[locale]}
+                      </span>
+                    </LocaleSwap>
+                    <span
+                      aria-hidden="true"
+                      className={`w-8 h-8 rounded-full border shrink-0 inline-flex items-center justify-center transition-all duration-200 ${
+                        isOpen
+                          ? 'border-[#2A6BFF]/40 bg-[#2A6BFF]/10 text-[#1F55D6] rotate-180'
+                          : 'border-[#C9D8F5] bg-white/80 text-[#5B6B86] group-hover:border-[#2A6BFF]/35 group-hover:text-[#1F55D6]'
+                      }`}
                     >
-                      <motion.p
-                        initial={{ opacity: 0, y: -6 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        exit={{ opacity: 0, y: -4 }}
-                        transition={{ duration: 0.24, ease: EASE_OUT_EXPO }}
+                      <ChevronDown className="w-4 h-4" />
+                    </span>
+                  </button>
+                  <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+                    <div className="overflow-hidden">
+                      <p
                         className={`pt-3 pr-10 text-sm sm:text-[0.95rem] text-[#5B6B86] ${
                           locale === 'ja' ? 'jp-prose' : 'en-prose'
                         }`}
                       >
                         <LocaleSwap as="span">{item.answer[locale]}</LocaleSwap>
-                      </motion.p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </motion.div>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </Reveal>
             );
           })}
         </div>

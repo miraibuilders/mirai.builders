@@ -43,14 +43,14 @@ export const REDUCED_MOTION_PROFILE: PerformanceProfile = {
 
 export const BALANCED_PROFILE: PerformanceProfile = {
   tier: 'balanced',
-  enableHeroWebGL: true,
+  enableHeroWebGL: false,
   enableAccentWebGL: false,
   enableHeadlineCipher: true,
   enableVeilWipe: false,
   maxDpr: 1.25,
   targetFps: 30,
-  cityLightCount: 560,
-  hazeOctaves: 2,
+  cityLightCount: 0,
+  hazeOctaves: 1,
 };
 
 export const HIGH_PROFILE: PerformanceProfile = {
@@ -165,7 +165,17 @@ export function subscribePerformanceProfile(
 ): () => void {
   if (typeof window === 'undefined') return () => {};
   const emit = () => listener(detectPerformanceProfile());
-  emit();
+  const w = window as Window & {
+    requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  let idleId: number | null = null;
+  let initialTimer: number | null = null;
+  if (typeof w.requestIdleCallback === 'function') {
+    idleId = w.requestIdleCallback(emit, { timeout: 1200 });
+  } else {
+    initialTimer = window.setTimeout(emit, 600);
+  }
 
   const motionMq = window.matchMedia('(prefers-reduced-motion: reduce)');
   const pointerMq = window.matchMedia('(pointer: coarse)');
@@ -185,5 +195,7 @@ export function subscribePerformanceProfile(
     pointerMq.removeEventListener('change', emit);
     window.removeEventListener('resize', onResize);
     if (resizeTimer !== null) window.clearTimeout(resizeTimer);
+    if (idleId !== null && typeof w.cancelIdleCallback === 'function') w.cancelIdleCallback(idleId);
+    if (initialTimer !== null) window.clearTimeout(initialTimer);
   };
 }

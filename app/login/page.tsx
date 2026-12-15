@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowLeft, ArrowRight, FileText, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { HorizonSymbol } from '@/components/brand/HorizonMark';
-import { useAdminStore } from '@/components/admin/AdminStoreProvider';
+import { AdminStoreProvider, useAdminStore } from '@/components/admin/AdminStoreProvider';
 import { Banner, Button, FormField, Input } from '@/components/admin/ui';
 
 function LoginFormContent() {
@@ -22,6 +22,7 @@ function LoginFormContent() {
 
   const rawNext = searchParams.get('next') || '/dashboard';
   const safeNext = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
+  const resetDone = searchParams.get('reset') === '1';
 
   const completeLogin = async (targetEmail: string, targetPassword: string) => {
     setError('');
@@ -159,6 +160,12 @@ function LoginFormContent() {
 
           {error && <Banner tone="danger">{error}</Banner>}
 
+          {resetDone && (
+            <Banner tone="success">
+              パスワードを更新しました。新しいパスワードでログインしてください。
+            </Banner>
+          )}
+
           {step === 'two_factor' ? (
             <form
               onSubmit={handleVerify}
@@ -232,7 +239,7 @@ function LoginFormContent() {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@mirai.builders"
+                  placeholder="agon@mirai.builders"
                   aria-invalid={Boolean(error) || undefined}
                 />
               </FormField>
@@ -250,6 +257,15 @@ function LoginFormContent() {
                   aria-invalid={Boolean(error) || undefined}
                 />
               </FormField>
+
+              <div className="flex justify-end">
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-medium text-[#1F55D6] hover:underline"
+                >
+                  パスワードをお忘れですか？
+                </Link>
+              </div>
 
               <Button
                 type="submit"
@@ -271,8 +287,10 @@ function LoginFormContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#030916]" />}>
-      <LoginFormContent />
-    </Suspense>
+    <AdminStoreProvider>
+      <Suspense fallback={<div className="min-h-screen bg-[#030916]" />}>
+        <LoginFormContent />
+      </Suspense>
+    </AdminStoreProvider>
   );
 }

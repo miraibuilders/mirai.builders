@@ -2,12 +2,11 @@
 
 import React, { useState } from 'react';
 import { Check, ChevronRight } from 'lucide-react';
-import { AnimatePresence, motion, type Variants } from 'motion/react';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { BlueVoiceHeading } from '@/components/brand/BlueVoiceHeading';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { FILAMENT_STEPS } from '@/lib/content/services';
-import { EASE_OUT_EXPO, SPRING_SILK, SPRING_SNAPPY, VIEWPORT_ONCE } from '@/lib/motion';
 
 const STEP_SCOPES: Record<
   (typeof FILAMENT_STEPS)[number]['key'],
@@ -19,28 +18,7 @@ const STEP_SCOPES: Record<
   care: { ja: '稼働監視・更新・日本語サポート', en: 'Uptime watch & monthly care' },
 };
 
-const stagePanelVariants: Variants = {
-  enter: (direction: number) => ({
-    opacity: 0,
-    x: direction * 18,
-  }),
-  center: {
-    opacity: 1,
-    x: 0,
-    transition: {
-      duration: 0.28,
-      ease: EASE_OUT_EXPO,
-    },
-  },
-  exit: (direction: number) => ({
-    opacity: 0,
-    x: direction * -14,
-    transition: {
-      duration: 0.2,
-      ease: EASE_OUT_EXPO,
-    },
-  }),
-};
+
 
 export function FilamentMethod() {
   const { locale } = useLocale();
@@ -89,21 +67,13 @@ export function FilamentMethod() {
         />
 
         {/* Redesigned Obsidian Orbital Stepper */}
-        <motion.div
-          initial={{ opacity: 0, y: 18 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={VIEWPORT_ONCE}
-          transition={{ duration: 0.5, ease: EASE_OUT_EXPO }}
-          className="mt-12 sm:mt-14 rounded-2xl satin-panel p-5 sm:p-8 lg:p-10 text-[#F5F8FD]"
-        >
+        <Reveal y={18} className="mt-12 sm:mt-14 rounded-2xl satin-panel p-5 sm:p-8 lg:p-10 text-[#F5F8FD]">
           {/* Connected Orbital Rail (Desktop) */}
           <div className="hidden md:block relative px-[12.5%] mb-6" aria-hidden="true">
             <div className="relative h-[2px] w-full rounded-full bg-white/10 overflow-hidden">
-              <motion.div
-                initial={false}
-                animate={{ scaleX: Math.max(0.03, progressRatio) }}
-                transition={SPRING_SILK}
-                className="h-full w-full origin-left bg-gradient-to-r from-[#2A6BFF] via-[#269AD9] to-[#7FA6FF] shadow-[0_0_12px_rgba(38,154,217,0.8)]"
+              <div
+                className="h-full w-full origin-left bg-gradient-to-r from-[#2A6BFF] via-[#269AD9] to-[#7FA6FF] shadow-[0_0_12px_rgba(38,154,217,0.8)] transition-transform duration-300 ease-out"
+                style={{ transform: `scaleX(${Math.max(0.03, progressRatio)})` }}
               />
             </div>
             <div className="absolute inset-0 flex items-center justify-between">
@@ -150,9 +120,7 @@ export function FilamentMethod() {
                   }`}
                 >
                   {selected && (
-                    <motion.span
-                      layoutId="filament-active-card"
-                      transition={SPRING_SNAPPY}
+                    <span
                       aria-hidden="true"
                       className="absolute inset-0 rounded-xl bg-gradient-to-b from-[#103078]/95 to-[#091B45]/95 z-0 shadow-[inset_0_1px_0_rgba(127,166,255,0.4),0_14px_30px_-14px_rgba(42,107,255,0.5)]"
                     />
@@ -201,16 +169,7 @@ export function FilamentMethod() {
             role="tabpanel"
             className="mt-7 pt-7 border-t border-white/10 min-h-[188px] overflow-x-clip"
           >
-            <AnimatePresence mode="wait" custom={direction} initial={false}>
-              <motion.div
-                key={activeStep.key}
-                custom={direction}
-                variants={stagePanelVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start will-change-transform"
-              >
+            <div key={activeStep.key} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start reveal-fade-up">
                 <div className="lg:col-span-7">
                   <LocaleSwap>
                     <div className="flex items-center gap-3 text-xs font-mono-code text-[#7FA6FF] mb-2">
@@ -251,10 +210,9 @@ export function FilamentMethod() {
                     </ul>
                   </LocaleSwap>
                 </div>
-              </motion.div>
-            </AnimatePresence>
+            </div>
           </div>
-        </motion.div>
+        </Reveal>
       </div>
 
       {/* Clean Obsidian -> Paper Day Architectural Dawn Horizon Bridge */}

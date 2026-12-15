@@ -1,11 +1,10 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'motion/react';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { CipherText } from '@/components/brand/CipherText';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
-import { EASE_ORBITAL, EASE_OUT_EXPO, VIEWPORT_ONCE } from '@/lib/motion';
+import { Reveal } from '@/components/brand/Reveal';
 import type { LocalizedText } from '@/lib/i18n/types';
 
 interface BlueVoiceHeadingProps {
@@ -82,54 +81,36 @@ export function BlueVoiceHeading({
 
   return (
     <div className={className}>
-      {/* Kicker with animated First Light hairline lead-in */}
-      <motion.div
-        initial={isHero ? { opacity: 0, y: 8 } : { opacity: 0, y: 10 }}
-        animate={isHero ? { opacity: 1, y: 0 } : undefined}
-        whileInView={isHero ? undefined : { opacity: 1, y: 0 }}
-        viewport={VIEWPORT_ONCE}
-        transition={{ duration: 0.42, ease: EASE_OUT_EXPO }}
-        className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4"
-      >
-        <motion.span
-          aria-hidden="true"
-          initial={{ scaleX: 0 }}
-          animate={isHero ? { scaleX: 1 } : undefined}
-          whileInView={isHero ? undefined : { scaleX: 1 }}
-          viewport={VIEWPORT_ONCE}
-          transition={{ duration: 0.5, ease: EASE_ORBITAL }}
-          style={{ transformOrigin: 'left center' }}
-          className={`inline-block w-5 h-[1.5px] rounded-full ${tickColor}`}
-        />
-        <span
-          className={`text-xs font-medium uppercase tracking-[0.16em] ${kickerColor}`}
-        >
-          {kickerEn}
-        </span>
-        <span
-          className={
-            theme === 'night'
-              ? 'text-white/25'
-              : theme === 'dawn'
-                ? 'text-white/40'
-                : 'text-[#C9D8F5]'
-          }
-          aria-hidden="true"
-        >
-          /
-        </span>
-        <LocaleSwap as="span" className={`text-xs font-medium ${kickerColor}`}>
-          {kickerJa}
-        </LocaleSwap>
-      </motion.div>
+      <Reveal immediate={isHero} delay={0} y={isHero ? 8 : 10}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4">
+          <span
+            aria-hidden="true"
+            className={`inline-block w-5 h-[1.5px] rounded-full ${tickColor} origin-left ${isHero ? 'reveal-scale-x' : 'reveal-scale-x-scroll'}`}
+          />
+          <span
+            className={`text-xs font-medium uppercase tracking-[0.16em] ${kickerColor}`}
+          >
+            {kickerEn}
+          </span>
+          <span
+            className={
+              theme === 'night'
+                ? 'text-white/25'
+                : theme === 'dawn'
+                  ? 'text-white/40'
+                  : 'text-[#C9D8F5]'
+            }
+            aria-hidden="true"
+          >
+            /
+          </span>
+          <LocaleSwap as="span" className={`text-xs font-medium ${kickerColor}`}>
+            {kickerJa}
+          </LocaleSwap>
+        </div>
+      </Reveal>
 
-      <motion.div
-        initial={isHero ? { opacity: 0, y: 14 } : { opacity: 0, y: 16 }}
-        animate={isHero ? { opacity: 1, y: 0 } : undefined}
-        whileInView={isHero ? undefined : { opacity: 1, y: 0 }}
-        viewport={VIEWPORT_ONCE}
-        transition={{ duration: 0.5, delay: 0.05, ease: EASE_OUT_EXPO }}
-      >
+      <Reveal immediate={isHero} delay={50} y={isHero ? 14 : 16}>
         <HeadingTag
           className={`font-display font-medium text-balance ${sizeClass} ${headingColor} ${
             locale === 'ja' ? 'jp-headline' : 'en-headline'
@@ -165,7 +146,7 @@ export function BlueVoiceHeading({
             </p>
           </LocaleSwap>
         )}
-      </motion.div>
+      </Reveal>
     </div>
   );
 }

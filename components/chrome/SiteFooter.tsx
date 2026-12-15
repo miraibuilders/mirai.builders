@@ -3,11 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Search } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { HorizonSymbol } from '@/components/brand/HorizonMark';
 import { HorizonShaderCanvas } from '@/components/brand/HorizonShaderCanvas';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { RESPONSE_COMMITMENT } from '@/lib/config/team';
 import { getTokyoTimeInfo, type TokyoTimeInfo } from '@/lib/sun-time';
 
@@ -43,13 +43,7 @@ export function SiteFooter({
             className="pointer-events-none absolute inset-0 noise-overlay"
             aria-hidden="true"
           />
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.25 }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-            className="relative z-10 mx-auto max-w-[1200px] flex flex-col lg:flex-row lg:items-end justify-between gap-10"
-          >
+          <Reveal y={16} className="relative z-10 mx-auto max-w-[1200px] flex flex-col lg:flex-row lg:items-end justify-between gap-10">
             <div className="max-w-2xl">
               <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#0A1530]/80 mb-4">
                 FIRST LIGHT /{' '}
@@ -125,7 +119,7 @@ export function SiteFooter({
                 </LocaleSwap>
               </Link>
             </div>
-          </motion.div>
+          </Reveal>
         </section>
       )}
 

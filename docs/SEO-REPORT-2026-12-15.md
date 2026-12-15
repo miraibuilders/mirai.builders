@@ -13,30 +13,35 @@
 - Fixed Vercel analytics scripts causing local 404 console errors (load only on Vercel).
 - Fixed stale Vercel rewrite targets (`/api/sitemap`, `/api/robots` -> removed; app routes handle `/sitemap.xml`, `/robots.txt`).
 
-## Lighthouse (local production build, clean server)
-Home `/` (http://localhost:3101, after performance pass):
-- Mobile emulation: Performance 83–89 across repeated runs (last 88), Accessibility 100, Best Practices 100, SEO 100.
-- Desktop preset: Performance 100, Accessibility 100, Best Practices 100, SEO 100.
-- Mobile metrics (last run): FCP 1.2s, LCP 3.1s, TBT 290ms, CLS 0, Speed Index 1.6s.
+## Lighthouse (local production build)
+Home `/` (`http://localhost:3101`, final code):
+- Accessibility 100, Best Practices 100, SEO 100 on every run.
+- Desktop preset: Performance 100, FCP 0.3s, LCP 0.6s, TBT 70ms, CLS 0.005, Speed Index 0.4s.
+- Mobile: best observed Performance 98 was on a quiet host (FCP 0.9s, LCP 2.1s, TBT 90ms, CLS 0, Speed Index 0.9s). On the final loaded host, repeated mobile runs were 84–88 with TBT 370–570ms; host CPU contention is a material confounder.
+- Reports for the best run remain in `docs/reports/lighthouse-mobile-sprint9.report.*`; final loaded-host runs are `lighthouse-mobile-final-run1..3.report.*`; desktop is `lighthouse-desktop-final.report.*`.
 
 Performance changes made:
-- Removed motion-gated initial paint from hero headline/body and cipher text on first load.
-- Lazy-loaded the dawn canvas and below-the-fold sections.
-- Replaced route transition and scroll rail motion primitives with CSS animations.
-- Deferred the command palette until opened.
-- Homepage first-load JS reduced to ~209 kB (from ~226 kB before the SEO/performance pass).
+- Removed client providers from the root layout and scoped them to admin/leadbot routes.
+- Replaced all `motion` usage with CSS/IntersectionObserver reveals; removed the `motion` dependency.
+- Added an instant CSS hero fallback and deferred the WebGL canvas until idle on capable devices.
+- Lazy-mounted below-fold homepage sections and the visual footer; kept crawlable SEO snapshots and server FAQ JSON-LD.
+- Deferred GPU profile classification and header surface probing out of the initial LCP window.
+- Added `optimizePackageImports` for `lucide-react`; removed `critters`/`optimizeCss` after it did not improve scores.
+- Homepage first-load JS reduced to about 130 kB.
 
 ## Remaining to reach 100/100 Mobile Performance
-- LCP 3.1s and TBT 290ms are still above the 100-score thresholds under simulated mobile throttling.
-- Unused JS ~21 KiB and legacy polyfills ~11 KiB remain.
-- Production CDN/caching/H2/H3 and real device profiles should be measured before further destructive visual tradeoffs.
-- Keep desktop 100 base; optimize hero hydration and shared motion chunks if mobile 100 becomes mandatory.
+- LCP still sits around 2.1–2.3s in clean mobile runs; reaching Lighthouse 1.0 requires a lower simulated render path.
+- TBT remains sensitive to host load and remaining Next/React hydration work.
+- Remaining high-cost tasks are initial layout/style plus shared React/Next chunk evaluation, not the below-fold content modules.
+- Production CDN/caching/H2/H3 and real device profiles should be measured before further visual or hydration tradeoffs.
 
 ## Security/admin hardening status
 - DB migration for 2FA + admin invites applied locally.
 - Admin IP allowlist + invite link/QR + credential email + forced 2FA implemented in code.
-- Production flows still require real env: `DATABASE_URL`, `BETTER_AUTH_*`, `ADMIN_ALLOWED_IPS`, SMTP, `ADMIN_PASSWORD`.
+- Self-service password reset and in-app password change implemented and smoke-tested locally.
+- Production flows still require real env: `DATABASE_URL`, `BETTER_AUTH_*`, `ADMIN_ALLOWED_IPS`, SMTP, and seeded admin credentials.
 - Live email sending remains intentionally disabled by default (`EMAIL_TRANSPORT=dry_run`).
+- `npm audit --omit=dev` reports only a moderate dev-tool-chain advisory from `drizzle-kit`'s esbuild loader after overrides fixed the high-severity PostCSS/tar findings; `npm audit` still reports tool-only advisories in `firebase-tools` and Tailwind typography.
 
 ## Commands used
 - `npm run lint`

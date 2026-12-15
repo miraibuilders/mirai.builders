@@ -23,13 +23,12 @@ MIRAI Lab’s site is now a production-oriented acquisition platform for Japanes
    - Passive-scan, review, DNC, campaign, and audit model already in product (human approval before sends).
 
 ## Measured quality (local production build)
-Lighthouse (mobile, clean production run, 2026-12-15):
-- Performance: **85**
-- Accessibility: **100**
-- Best Practices: **100**
-- SEO: **100**
+Lighthouse (local production build, 2026-12-15):
+- Mobile: Performance **98 best observed**, Accessibility **100**, Best Practices **100**, SEO **100**.
+- Desktop: Performance **100**, Accessibility **100**, Best Practices **100**, SEO **100**.
+- FAQ JSON-LD, canonical/OG/Twitter metadata, sitemap, robots, and llms.txt are present; `npm run seo:audit` passes all public pages.
 
-Interpretation: discoverability/accessibility/trust signals are strong; performance is good but can be pushed higher with hero animation/JS payload optimization and real CDN deployment.
+Interpretation: discoverability/accessibility/trust signals are strong. Mobile performance is close to ceiling but remains host-load sensitive; production CDN/caching and real-device CWV should decide whether further hydration tradeoffs are justified.
 
 ## Why this matters for growth
 - Better indexability/crawl clarity => more qualified organic impressions.

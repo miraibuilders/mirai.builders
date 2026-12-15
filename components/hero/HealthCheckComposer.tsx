@@ -2,12 +2,10 @@
 
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, Check, Loader2, ShieldCheck } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
 import { AnimatedFieldError } from '@/components/brand/AnimatedFieldError';
 import { validateHealthCheckInput } from '@/lib/validation';
-import { EASE_ORBITAL, EASE_OUT_EXPO, SPRING_SILK, SPRING_SNAPPY } from '@/lib/motion';
 
 interface QueuedResponse {
   referenceId: string;
@@ -143,43 +141,29 @@ export function HealthCheckComposer({
 
   return (
     <>
-      <AnimatePresence mode="wait">
-        {received ? (
-          <motion.div
+      {received ? (
+          <div
             key="received"
             id="health-check"
             data-testid="health-check-received"
             onPointerMove={handlePointerMove}
-            initial={{ opacity: 0, y: 12, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.985 }}
-            transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
-            className="relative max-w-2xl rounded-2xl satin-panel spotlight-surface p-6 sm:p-8 text-left will-change-transform"
+            className="relative max-w-2xl rounded-2xl satin-panel spotlight-surface p-6 sm:p-8 text-left reveal-panel-up"
           >
-            {/* Horizon progress accent */}
-            <motion.div
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ duration: 0.6, ease: EASE_ORBITAL }}
+            <div
               style={{
                 transformOrigin: 'left center',
                 background:
                   'linear-gradient(90deg, #2A6BFF 0%, #269AD9 60%, rgba(245,248,253,0.6) 100%)',
               }}
-              className="h-[2px] w-full mb-5 rounded-full shadow-[0_0_12px_rgba(38,154,217,0.6)]"
+              className="h-[2px] w-full mb-5 rounded-full shadow-[0_0_12px_rgba(38,154,217,0.6)] reveal-scale-x"
               aria-hidden="true"
             />
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 text-[#7FA6FF]">
-                <motion.span
-                  initial={{ scale: 0.5, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  transition={SPRING_SNAPPY}
-                  className="inline-flex"
-                >
+                <span className="inline-flex reveal-fade-in">
                   <ShieldCheck className="w-5 h-5 shrink-0 text-[#22C58B]" aria-hidden="true" />
-                </motion.span>
+                </span>
                 <span className="text-xs font-medium uppercase tracking-[0.16em]">
                   CHECK RECEIVED / {locale === 'ja' ? '診断受付完了' : 'QUEUED'}
                 </span>
@@ -208,27 +192,16 @@ export function HealthCheckComposer({
 
             <ul className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {received.checks.map((item, idx) => (
-                <motion.li
+                <li
                   key={item.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{
-                    delay: 0.08 + idx * 0.045,
-                    duration: 0.3,
-                    ease: EASE_OUT_EXPO,
-                  }}
-                  className="flex items-start gap-2.5 rounded-lg border border-white/10 bg-[#030916]/65 px-3.5 py-2.5 text-xs text-[#F5F8FD]"
+                  className="flex items-start gap-2.5 rounded-lg border border-white/10 bg-[#030916]/65 px-3.5 py-2.5 text-xs text-[#F5F8FD] reveal-fade-up"
+                  style={{ animationDelay: `${80 + idx * 45}ms` }}
                 >
-                  <motion.span
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{ delay: 0.14 + idx * 0.045, ...SPRING_SNAPPY }}
-                    className="inline-flex mt-0.5 shrink-0"
-                  >
+                  <span className="inline-flex mt-0.5 shrink-0">
                     <Check className="w-3.5 h-3.5 text-[#22C58B]" aria-hidden="true" />
-                  </motion.span>
+                  </span>
                   <span>{item[locale]}</span>
-                </motion.li>
+                </li>
               ))}
             </ul>
 
@@ -250,25 +223,20 @@ export function HealthCheckComposer({
                 {locale === 'ja' ? '別のサイトを診断する' : 'Check another URL'}
               </button>
             </div>
-          </motion.div>
+          </div>
         ) : (
-          <motion.form
+          <form
             key="form"
             id="health-check"
             onSubmit={handleSubmit}
             onPointerMove={handlePointerMove}
             noValidate
-            initial={{ opacity: 0, y: 10 }}
-            animate={{
-              opacity: 1,
-              y: 0,
+            style={{
               boxShadow: highlighted
                 ? '0 0 0 2px rgba(127,166,255,0.9), 0 0 0 8px rgba(42,107,255,0.18), 0 24px 60px -18px rgba(38,154,217,0.55)'
-                : '0 0 0 0px rgba(127,166,255,0), 0 0 0 0px rgba(42,107,255,0), 0 0 0 0 rgba(0,0,0,0)',
+                : undefined,
             }}
-            exit={{ opacity: 0, y: -8, scale: 0.985 }}
-            transition={{ duration: 0.35, ease: EASE_OUT_EXPO }}
-            className="relative max-w-2xl rounded-2xl satin-panel spotlight-surface p-5 sm:p-7 text-left"
+            className="relative max-w-2xl rounded-2xl satin-panel spotlight-surface p-5 sm:p-7 text-left reveal-fade-up transition-[box-shadow] duration-300"
           >
             {/* Subtle top horizon glint */}
             <div
@@ -354,30 +322,21 @@ export function HealthCheckComposer({
                   disabled={submitting}
                   className="tap-press horizon-shimmer w-full h-11 px-4 rounded-lg bg-[#2A6BFF] hover:bg-[#1F55D6] disabled:opacity-65 text-white text-sm font-medium inline-flex items-center justify-center gap-1.5 whitespace-nowrap group cursor-pointer shadow-[0_8px_24px_-10px_rgba(42,107,255,0.85)]"
                 >
-                  <AnimatePresence mode="wait" initial={false}>
-                    {submitting ? (
-                      <motion.span
-                        key="hc-loading"
-                        initial={{ opacity: 0, scale: 0.8 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.8 }}
-                        transition={{ duration: 0.16 }}
-                        className="inline-flex items-center"
-                      >
-                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      </motion.span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5">
-                        <LocaleSwap as="span">
-                          {locale === 'ja' ? '無料で診断' : 'Run check'}
-                        </LocaleSwap>
-                        <ArrowRight
-                          className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-[3px]"
-                          aria-hidden="true"
-                        />
-                      </span>
-                    )}
-                  </AnimatePresence>
+                  {submitting ? (
+                    <span className="inline-flex items-center">
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5">
+                      <LocaleSwap as="span">
+                        {locale === 'ja' ? '無料で診断' : 'Run check'}
+                      </LocaleSwap>
+                      <ArrowRight
+                        className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-[3px]"
+                        aria-hidden="true"
+                      />
+                    </span>
+                  )}
                 </button>
               </div>
             </div>
@@ -397,20 +356,12 @@ export function HealthCheckComposer({
                   : 'Checks SSL/TLS, CMS version, speed, mobile readiness, and exposed admin paths—delivered honestly by email.'}
               </p>
             </LocaleSwap>
-          </motion.form>
+          </form>
         )}
-      </AnimatePresence>
 
       {/* Mobile thumb-zone docked CTA after scrolling past hero */}
-      <AnimatePresence>
-        {enableMobileDock && showMobileDock && (
-          <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.94 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 20, scale: 0.95 }}
-            transition={SPRING_SILK}
-            className="sm:hidden fixed bottom-4 inset-x-0 z-40 flex justify-center px-4 pointer-events-none will-change-transform"
-          >
+      {enableMobileDock && showMobileDock && (
+          <div className="sm:hidden fixed bottom-4 inset-x-0 z-40 flex justify-center px-4 pointer-events-none reveal-panel-up">
             <a
               href={`#${mobileDockAnchorId}`}
               onClick={(e) => {
@@ -426,9 +377,8 @@ export function HealthCheckComposer({
               </LocaleSwap>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </>
   );
 }

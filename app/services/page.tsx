@@ -3,13 +3,14 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, Check } from 'lucide-react';
-import { motion } from 'motion/react';
+
 import { SiteHeader } from '@/components/chrome/SiteHeader';
 import { SiteFooter } from '@/components/chrome/SiteFooter';
 import { PageMasthead } from '@/components/sections/PageMasthead';
 import { FilamentMethod } from '@/components/sections/FilamentMethod';
 import { ScopeHorizonPlanner } from '@/components/sections/ScopeHorizonPlanner';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { SERVICES } from '@/lib/content/services';
 
@@ -41,17 +42,9 @@ export default function ServicesPage() {
         >
           <div className="mx-auto max-w-[1200px] space-y-8 lg:space-y-10">
             {SERVICES.map((service, sIdx) => (
-              <motion.article
-                key={service.slug}
+              <Reveal key={service.slug} delay={sIdx * 60} y={18}>
+              <article
                 id={service.slug}
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{
-                  duration: 0.48,
-                  delay: sIdx * 0.06,
-                  ease: [0.16, 1, 0.3, 1],
-                }}
                 className="scroll-mt-24 rounded-2xl paper-card p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start"
               >
                 <div className="lg:col-span-6">
@@ -122,7 +115,8 @@ export default function ServicesPage() {
                     </ul>
                   </div>
                 </div>
-              </motion.article>
+              </article>
+              </Reveal>
             ))}
           </div>
         </section>

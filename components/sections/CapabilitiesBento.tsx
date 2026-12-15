@@ -3,10 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
-import { motion } from 'motion/react';
+
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { BlueVoiceHeading } from '@/components/brand/BlueVoiceHeading';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { PROOF_FACTS } from '@/lib/config/team';
 
 function CornerBrackets() {
@@ -78,13 +79,7 @@ export function CapabilitiesBento() {
         {/* Asymmetric Bento Grid with Cropped Real Deliverable Artifacts */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-7">
           {/* Card 1: Engineering (Wide 7 cols) */}
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-7 flex"
-          >
+          <Reveal y={18} className="lg:col-span-7 flex">
             <Link
               href="/services/engineering"
               onPointerMove={trackSpotlight}
@@ -140,16 +135,10 @@ export function CapabilitiesBento() {
                 </div>
               </div>
             </Link>
-          </motion.div>
+          </Reveal>
 
           {/* Card 2: Security (5 cols) */}
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.48, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-5 flex"
-          >
+          <Reveal delay={80} y={18} className="lg:col-span-5 flex">
             <Link
               href="/services/security"
               onPointerMove={trackSpotlight}
@@ -214,16 +203,10 @@ export function CapabilitiesBento() {
                 </div>
               </div>
             </Link>
-          </motion.div>
+          </Reveal>
 
           {/* Card 3: AI & Web (Full 12 cols split) */}
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: 0.5, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-12"
-          >
+          <Reveal delay={120} y={18} className="lg:col-span-12">
             <Link
               href="/services/ai-web"
               onPointerMove={trackSpotlight}
@@ -318,17 +301,11 @@ export function CapabilitiesBento() {
                 </div>
               </div>
             </Link>
-          </motion.div>
+          </Reveal>
         </div>
 
         {/* Real Facts Proof Row (No invented metrics) */}
-        <motion.div
-          initial={{ opacity: 0, y: 14 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="mt-14 pt-10 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-8"
-        >
+        <Reveal y={14} className="mt-14 pt-10 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-8">
           {PROOF_FACTS.map((fact) => (
             <div key={fact.id} className="space-y-1.5">
               <div className="font-display text-3xl sm:text-4xl font-medium text-[#F5F8FD] tabular-nums">
@@ -344,7 +321,7 @@ export function CapabilitiesBento() {
               </LocaleSwap>
             </div>
           ))}
-        </motion.div>
+        </Reveal>
       </div>
     </section>
   );

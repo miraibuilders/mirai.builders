@@ -116,6 +116,7 @@ SITE_URL=https://mirai.builders INDEXNOW_KEY=<key> npm run seo:ping
 
 ### Admin access (production)
 - Set `ADMIN_ALLOWED_IPS`, `ADMIN_EMAIL`, `ADMIN_NAME`, `ADMIN_PASSWORD`, `BETTER_AUTH_*`, `DATABASE_URL`, SMTP.
-- Run `node scripts/apply-schema.js && npm run auth:seed` (or `npx tsx scripts/seed-production-users.ts` for fresh role accounts; writes local `accounts.txt`, gitignored).
-- Sign in from allowlisted IP and enroll TOTP 2FA at `/admin/security`.
+- Run `node scripts/apply-schema.js && npm run auth:seed` for the bootstrap admin, or `npm run auth:seed:accounts` to create `agon@mirai.builders` and `roger@mirai.builders` as admins with generated strong passwords (writes gitignored `accounts.txt`).
+- `auth:seed:accounts` is idempotent: existing users are left untouched unless `SEED_RESET_EXISTING=1`; optional `PASSWORD_AGON_MIRAI_BUILDERS` / `PASSWORD_ROGER_MIRAI_BUILDERS` env values can pin generated credentials.
+- Sign in from an allowlisted IP and enroll TOTP 2FA at `/admin/security`; change passwords there or use `/forgot-password` for email reset links.
 - Use invite links/QR for new trusted devices; live email remains dry-run unless SMTP is configured and approved.

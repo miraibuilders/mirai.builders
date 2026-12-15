@@ -1,12 +1,13 @@
 'use client';
 
 import React from 'react';
-import { motion } from 'motion/react';
+
 import { SiteHeader } from '@/components/chrome/SiteHeader';
 import { SiteFooter } from '@/components/chrome/SiteFooter';
 import { PageMasthead } from '@/components/sections/PageMasthead';
 import { TeamRoster } from '@/components/sections/TeamRoster';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
+import { Reveal } from '@/components/brand/Reveal';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { PROOF_FACTS } from '@/lib/config/team';
 
@@ -89,18 +90,8 @@ export default function AboutPage() {
             </LocaleSwap>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7">
               {principles.map((p, idx) => (
-                <motion.div
-                  key={p.num}
-                  initial={{ opacity: 0, y: 16 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  viewport={{ once: true, amount: 0.2 }}
-                  transition={{
-                    duration: 0.45,
-                    delay: idx * 0.07,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  className="group relative overflow-hidden rounded-2xl paper-card p-6 sm:p-8 flex flex-col justify-between gap-3"
-                >
+                <Reveal key={p.num} delay={idx * 70} y={16}>
+                <div className="group relative overflow-hidden rounded-2xl paper-card p-6 sm:p-8 flex flex-col justify-between gap-3 h-full">
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute top-0 left-6 right-6 h-px opacity-0 group-hover:opacity-100 transition-opacity duration-300"
@@ -124,7 +115,8 @@ export default function AboutPage() {
                       </p>
                     </LocaleSwap>
                   </div>
-                </motion.div>
+                </div>
+                </Reveal>
               ))}
             </div>
           </div>

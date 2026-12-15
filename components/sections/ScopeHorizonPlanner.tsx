@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CalendarRange, FileText, Globe2 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { BlueVoiceHeading } from '@/components/brand/BlueVoiceHeading';
 import {
@@ -12,7 +12,7 @@ import {
   type ScopeDiscipline,
   type SystemState,
 } from '@/lib/scope-planner';
-import { EASE_OUT_EXPO, SPRING_SILK, SPRING_SNAPPY } from '@/lib/motion';
+
 
 const DISCIPLINES: readonly { id: ScopeDiscipline; ja: string; en: string }[] = [
   { id: 'engineering', ja: 'システム刷新・移行', en: 'Modernization' },
@@ -100,9 +100,7 @@ export function ScopeHorizonPlanner() {
                       }`}
                     >
                       {active && (
-                        <motion.span
-                          layoutId="planner-discipline-pill"
-                          transition={SPRING_SNAPPY}
+                        <span
                           className="absolute inset-0 rounded-lg bg-[#2A6BFF] z-0"
                           aria-hidden="true"
                         />
@@ -133,9 +131,7 @@ export function ScopeHorizonPlanner() {
                       }`}
                     >
                       {active && (
-                        <motion.span
-                          layoutId="planner-state-pill"
-                          transition={SPRING_SNAPPY}
+                        <span
                           className="absolute inset-0 rounded-lg bg-[#0D2A6B] border border-[#269AD9]/60 z-0"
                           aria-hidden="true"
                         />
@@ -166,9 +162,7 @@ export function ScopeHorizonPlanner() {
                       }`}
                     >
                       {active && (
-                        <motion.span
-                          layoutId="planner-pace-pill"
-                          transition={SPRING_SNAPPY}
+                        <span
                           className="absolute inset-0 rounded-lg bg-[#0D2A6B] border border-[#269AD9]/60 z-0"
                           aria-hidden="true"
                         />
@@ -184,23 +178,15 @@ export function ScopeHorizonPlanner() {
           <div className="space-y-6">
             {/* Headline & CTA */}
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={planKey}
-                  initial={{ opacity: 0, y: 6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -5 }}
-                  transition={{ duration: 0.22, ease: EASE_OUT_EXPO }}
-                >
-                  <p className="text-xs font-mono-code text-[#7FA6FF] inline-flex items-center gap-1.5">
-                    <CalendarRange className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span data-testid="planner-total-weeks">{plan.totalWeeksLabel[locale]}</span>
-                  </p>
-                  <h3 className="mt-1.5 font-display text-xl sm:text-2xl font-medium text-[#F5F8FD]">
-                    {plan.headline[locale]}
-                  </h3>
-                </motion.div>
-              </AnimatePresence>
+              <div key={planKey} className="reveal-fade-up">
+                <p className="text-xs font-mono-code text-[#7FA6FF] inline-flex items-center gap-1.5">
+                  <CalendarRange className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span data-testid="planner-total-weeks">{plan.totalWeeksLabel[locale]}</span>
+                </p>
+                <h3 className="mt-1.5 font-display text-xl sm:text-2xl font-medium text-[#F5F8FD]">
+                  {plan.headline[locale]}
+                </h3>
+              </div>
               <Link
                 href={plan.contactHref}
                 data-testid="planner-contact-cta"
@@ -219,38 +205,22 @@ export function ScopeHorizonPlanner() {
             {/* Persistent Fluid Proportional Horizon Bar */}
             <div className="flex h-2 w-full rounded-full overflow-hidden bg-white/8 gap-1">
               {plan.stages.map((stage, idx) => (
-                <motion.div
+                <div
                   key={stage.index}
-                  initial={false}
-                  animate={{ width: `${stage.sharePercent}%` }}
-                  transition={SPRING_SILK}
-                  className={`h-full rounded-full ${SEGMENT_COLORS[idx] ?? 'bg-[#F5F8FD]'}`}
+                  style={{ width: `${stage.sharePercent}%` }}
+                  className={`h-full rounded-full transition-[width] duration-300 ease-out ${SEGMENT_COLORS[idx] ?? 'bg-[#F5F8FD]'}`}
                 />
               ))}
             </div>
 
             {/* Animated 4 Stage Cards + Handoff Strip */}
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={planKey}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.2, ease: EASE_OUT_EXPO }}
-                className="space-y-6"
-              >
+            <div key={planKey} className="space-y-6 reveal-fade-up">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {plan.stages.map((stage, idx) => (
-                    <motion.div
+                    <div
                       key={stage.index}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{
-                        duration: 0.28,
-                        delay: idx * 0.04,
-                        ease: EASE_OUT_EXPO,
-                      }}
-                      className="rounded-xl border border-white/10 bg-[#030916]/80 p-4 sm:p-5 flex flex-col justify-between gap-3 transition-colors duration-200 hover:border-[#269AD9]/35"
+                      className="rounded-xl border border-white/10 bg-[#030916]/80 p-4 sm:p-5 flex flex-col justify-between gap-3 transition-colors duration-200 hover:border-[#269AD9]/35 reveal-fade-up"
+                      style={{ animationDelay: `${idx * 40}ms` }}
                     >
                       <div>
                         <div className="flex items-center justify-between text-[11px] font-mono-code">
@@ -269,7 +239,7 @@ export function ScopeHorizonPlanner() {
                       <div className="pt-2.5 border-t border-white/8 text-[11px] font-mono-code text-[#8FA3C4]">
                         {stage.ownerDesk[locale]}
                       </div>
-                    </motion.div>
+                    </div>
                   ))}
                 </div>
 
@@ -294,8 +264,7 @@ export function ScopeHorizonPlanner() {
                     </div>
                   </div>
                 </div>
-              </motion.div>
-            </AnimatePresence>
+            </div>
           </div>
         </div>
       </div>

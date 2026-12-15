@@ -6,9 +6,10 @@ import { AlertCircle, ArrowRight, ShieldCheck } from 'lucide-react';
 import { Banner, ButtonLink } from '@/components/admin/ui';
 import { PublicFrame } from '@/components/leadbot/PublicFrame';
 import { useLeadBotStore } from '@/components/leadbot/LeadBotStoreProvider';
+import { AuthWorkspacesProvider } from '@/components/providers/AuthWorkspacesProvider';
 import { useLocale } from '@/components/providers/LocaleProvider';
 
-export default function SignedRedirectPage({
+function SignedRedirectContent({
   params,
 }: {
   params: Promise<{ token: string }>;
@@ -59,5 +60,17 @@ export default function SignedRedirectPage({
         <ArrowRight className="w-4 h-4" aria-hidden="true" />
       </ButtonLink>
     </PublicFrame>
+  );
+}
+
+export default function SignedRedirectPage({
+  params,
+}: {
+  params: Promise<{ token: string }>;
+}) {
+  return (
+    <AuthWorkspacesProvider>
+      <SignedRedirectContent params={params} />
+    </AuthWorkspacesProvider>
   );
 }

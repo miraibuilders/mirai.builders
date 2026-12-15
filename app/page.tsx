@@ -1,19 +1,22 @@
 import type { Metadata } from 'next';
-import dynamic from 'next/dynamic';
-import React from 'react';
 import { SiteHeader } from '@/components/chrome/SiteHeader';
-import { SiteFooter } from '@/components/chrome/SiteFooter';
+import { LazySiteFooter } from '@/components/chrome/LazySiteFooter';
 import { HomeHero } from '@/components/hero/HomeHero';
+import { LazyHomeSections } from '@/components/sections/LazyHomeSections';
 import { SITE_CONFIG } from '@/lib/config/site';
 import { createPageMetadata } from '@/lib/config/metadata';
+import { HOME_FAQS } from '@/lib/content/faq';
 
-const CapabilitiesBento = dynamic(() => import('@/components/sections/CapabilitiesBento').then((m) => m.CapabilitiesBento));
-const MigrationWipe = dynamic(() => import('@/components/sections/MigrationWipe').then((m) => m.MigrationWipe));
-const FilamentMethod = dynamic(() => import('@/components/sections/FilamentMethod').then((m) => m.FilamentMethod));
-const WorkShowcase = dynamic(() => import('@/components/sections/WorkShowcase').then((m) => m.WorkShowcase));
-const TeamRoster = dynamic(() => import('@/components/sections/TeamRoster').then((m) => m.TeamRoster));
-const BlogPreview = dynamic(() => import('@/components/sections/BlogPreview').then((m) => m.BlogPreview));
-const FaqAccordion = dynamic(() => import('@/components/sections/FaqAccordion').then((m) => m.FaqAccordion));
+const faqJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: HOME_FAQS.map((item) => ({
+    '@type': 'Question',
+    name: item.question.ja,
+    acceptedAnswer: { '@type': 'Answer', text: item.answer.ja },
+  })),
+  url: `${SITE_CONFIG.url}/#faq`,
+};
 
 export const metadata: Metadata = createPageMetadata({
   title: SITE_CONFIG.title,
@@ -27,16 +30,11 @@ export default function HomePage() {
     <div className="min-h-screen flex flex-col">
       <SiteHeader />
       <main>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }} />
         <HomeHero />
-        <CapabilitiesBento />
-        <MigrationWipe />
-        <FilamentMethod />
-        <WorkShowcase />
-        <TeamRoster />
-        <BlogPreview />
-        <FaqAccordion />
+        <LazyHomeSections />
       </main>
-      <SiteFooter />
+      <LazySiteFooter />
     </div>
   );
 }

@@ -3,17 +3,18 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, Loader2 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+
 import { SiteHeader } from '@/components/chrome/SiteHeader';
 import { SiteFooter } from '@/components/chrome/SiteFooter';
 import { PageMasthead } from '@/components/sections/PageMasthead';
 import { LocaleSwap } from '@/components/brand/LocaleSwap';
 import { AnimatedFieldError } from '@/components/brand/AnimatedFieldError';
+import { Reveal } from '@/components/brand/Reveal';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import { validateContactInput } from '@/lib/validation';
 import { RESPONSE_COMMITMENT } from '@/lib/config/team';
 import { getTokyoTimeInfo, type TokyoTimeInfo } from '@/lib/sun-time';
-import { EASE_ORBITAL, EASE_OUT_EXPO, SPRING_SNAPPY } from '@/lib/motion';
+
 
 const TOPIC_OPTIONS = [
   { id: 'engineering', ja: 'システム刷新・開発', en: 'Engineering' },
@@ -170,12 +171,7 @@ export default function ContactPage() {
           <div className="mx-auto max-w-[1200px] grid grid-cols-1 lg:grid-cols-12 gap-12">
             {/* Left column: Tokyo live time & response expectations */}
             <div className="lg:col-span-4 space-y-6">
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, ease: EASE_OUT_EXPO }}
-                className="rounded-2xl paper-card p-6 space-y-4"
-              >
+              <Reveal immediate y={14} className="rounded-2xl paper-card p-6 space-y-4">
                 <p className="text-xs font-medium uppercase tracking-[0.16em] text-[#1F55D6]">
                   TOKYO DESK /{' '}
                   <LocaleSwap as="span">
@@ -192,14 +188,9 @@ export default function ContactPage() {
                 <p className="pt-3 border-t border-[#C9D8F5] text-sm text-[#0A1530]">
                   <LocaleSwap as="span">{RESPONSE_COMMITMENT[locale]}</LocaleSwap>
                 </p>
-              </motion.div>
+              </Reveal>
 
-              <motion.div
-                initial={{ opacity: 0, y: 14 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.45, delay: 0.08, ease: EASE_OUT_EXPO }}
-                className="rounded-2xl paper-card p-6 space-y-2.5 text-sm text-[#5B6B86]"
-              >
+              <Reveal immediate delay={80} y={14} className="rounded-2xl paper-card p-6 space-y-2.5 text-sm text-[#5B6B86]">
                 <LocaleSwap>
                   <h2 className="font-display text-base font-medium text-[#0A1530]">
                     {locale === 'ja' ? 'ご相談時のご案内' : 'Before you write'}
@@ -210,39 +201,26 @@ export default function ContactPage() {
                       : '· You do not need finished specs to reach out.\n· Initial calls are a focused 30-minute video check-in.\n· Mutual Japanese/English NDAs available on request.'}
                   </p>
                 </LocaleSwap>
-              </motion.div>
+              </Reveal>
             </div>
 
             {/* Right column: Contact Form */}
             <div className="lg:col-span-8">
-              <AnimatePresence mode="wait">
-                {submittedTicket ? (
-                  <motion.div
+              {submittedTicket ? (
+                  <div
                     key="confirmed"
-                    initial={{ opacity: 0, y: 14, scale: 0.985 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.985 }}
-                    transition={{ duration: 0.34, ease: EASE_OUT_EXPO }}
                     data-testid="contact-confirmation"
-                    className="relative overflow-hidden rounded-2xl paper-card p-8 sm:p-10 space-y-5"
+                    className="relative overflow-hidden rounded-2xl paper-card p-8 sm:p-10 space-y-5 reveal-panel-up"
                   >
-                    <motion.div
+                    <div
                       aria-hidden="true"
-                      initial={{ scaleX: 0 }}
-                      animate={{ scaleX: 1 }}
-                      transition={{ duration: 0.6, ease: EASE_ORBITAL }}
                       style={{ transformOrigin: 'left center' }}
-                      className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-[#2A6BFF] via-[#269AD9] to-[#22C58B]"
+                      className="absolute top-0 inset-x-0 h-[3px] bg-gradient-to-r from-[#2A6BFF] via-[#269AD9] to-[#22C58B] reveal-scale-x"
                     />
                     <div className="flex items-center gap-3 text-[#22C58B]">
-                      <motion.span
-                        initial={{ scale: 0.45, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        transition={SPRING_SNAPPY}
-                        className="inline-flex"
-                      >
+                      <span className="inline-flex reveal-fade-in">
                         <CheckCircle2 className="w-6 h-6 shrink-0" aria-hidden="true" />
-                      </motion.span>
+                      </span>
                       <span className="text-xs font-mono-code uppercase tracking-[0.16em] text-[#1F55D6]">
                         RECEIVED · {submittedTicket}
                       </span>
@@ -273,17 +251,13 @@ export default function ContactPage() {
                     >
                       {locale === 'ja' ? '新しいお問い合わせを送る' : 'Send another message'}
                     </button>
-                  </motion.div>
+                  </div>
                 ) : (
-                  <motion.form
+                  <form
                     key="form"
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.985 }}
-                    transition={{ duration: 0.3, ease: EASE_OUT_EXPO }}
                     onSubmit={handleSubmit}
                     noValidate
-                    className="rounded-2xl paper-card p-6 sm:p-10 space-y-6"
+                    className="rounded-2xl paper-card p-6 sm:p-10 space-y-6 reveal-fade-up"
                   >
                     {/* Honeypot */}
                     <div className="sr-only" aria-hidden="true">
@@ -410,20 +384,19 @@ export default function ContactPage() {
                         {TOPIC_OPTIONS.map((topic) => {
                           const active = topics.includes(topic.id);
                           return (
-                            <motion.button
+                            <button
                               key={topic.id}
                               type="button"
-                              whileTap={{ scale: 0.96 }}
                               onClick={() => toggleTopic(topic.id)}
                               aria-pressed={active}
-                              className={`px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors duration-200 cursor-pointer ${
+                              className={`tap-press px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors duration-200 cursor-pointer ${
                                 active
                                   ? 'bg-[#2A6BFF] border-[#2A6BFF] text-white shadow-[0_6px_16px_-8px_rgba(42,107,255,0.8)]'
                                   : 'bg-[#F5F8FD] border-[#C9D8F5] text-[#0A1530] hover:border-[#2A6BFF]'
                               }`}
                             >
                               {topic[locale]}
-                            </motion.button>
+                            </button>
                           );
                         })}
                       </div>
@@ -457,9 +430,7 @@ export default function ContactPage() {
                               }`}
                             >
                               {active && (
-                                <motion.span
-                                  layoutId="contact-lang-pill"
-                                  transition={SPRING_SNAPPY}
+                                <span
                                   className="absolute inset-0 rounded-md bg-white shadow-sm z-0"
                                   aria-hidden="true"
                                 />
@@ -558,42 +529,25 @@ export default function ContactPage() {
                         disabled={submitting}
                         className="tap-press horizon-shimmer inline-flex items-center justify-center gap-2 min-h-[46px] min-w-[180px] px-6 rounded-lg bg-[#2A6BFF] hover:bg-[#1F55D6] disabled:opacity-65 text-white text-sm font-medium group cursor-pointer shadow-[0_10px_28px_-12px_rgba(42,107,255,0.85)]"
                       >
-                        <AnimatePresence mode="wait" initial={false}>
-                          {submitting ? (
-                            <motion.span
-                              key="contact-loading"
-                              initial={{ opacity: 0, scale: 0.8 }}
-                              animate={{ opacity: 1, scale: 1 }}
-                              exit={{ opacity: 0, scale: 0.8 }}
-                              transition={{ duration: 0.16 }}
-                              className="inline-flex items-center"
-                            >
-                              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                            </motion.span>
-                          ) : (
-                            <motion.span
-                              key={`contact-label-${locale}`}
-                              initial={{ opacity: 0, y: 4 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              exit={{ opacity: 0, y: -4 }}
-                              transition={{ duration: 0.18, ease: EASE_OUT_EXPO }}
-                              className="inline-flex items-center gap-2"
-                            >
-                              <span>
-                                {locale === 'ja' ? 'この内容で送信する' : 'Send inquiry'}
-                              </span>
-                              <ArrowRight
-                                className="w-4 h-4 transition-transform group-hover:translate-x-[3px]"
-                                aria-hidden="true"
-                              />
-                            </motion.span>
-                          )}
-                        </AnimatePresence>
+                        {submitting ? (
+                          <span className="inline-flex items-center">
+                            <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-2">
+                            <span>
+                              {locale === 'ja' ? 'この内容で送信する' : 'Send inquiry'}
+                            </span>
+                            <ArrowRight
+                              className="w-4 h-4 transition-transform group-hover:translate-x-[3px]"
+                              aria-hidden="true"
+                            />
+                          </span>
+                        )}
                       </button>
                     </div>
-                  </motion.form>
+                  </form>
                 )}
-              </AnimatePresence>
             </div>
           </div>
         </section>

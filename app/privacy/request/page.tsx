@@ -13,10 +13,11 @@ import {
 } from '@/components/admin/ui';
 import { PublicFrame } from '@/components/leadbot/PublicFrame';
 import { useLeadBotStore } from '@/components/leadbot/LeadBotStoreProvider';
+import { AuthWorkspacesProvider } from '@/components/providers/AuthWorkspacesProvider';
 import { useLocale } from '@/components/providers/LocaleProvider';
 import type { CountryCode, PrivacyRequest } from '@/lib/leadbot/types';
 
-export default function PrivacyRequestPage() {
+function PrivacyRequestContent() {
   const { locale } = useLocale();
   const { submitPrivacyRequest } = useLeadBotStore();
 
@@ -168,5 +169,13 @@ export default function PrivacyRequestPage() {
         </Link>
       </div>
     </PublicFrame>
+  );
+}
+
+export default function PrivacyRequestPage() {
+  return (
+    <AuthWorkspacesProvider>
+      <PrivacyRequestContent />
+    </AuthWorkspacesProvider>
   );
 }
