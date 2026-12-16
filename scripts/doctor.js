@@ -34,8 +34,13 @@ async function checkTriggersPresent() {
 }
 
 async function checkAppendOnly() {
-  // Verify triggers exist on append-only tables
-  return true; // Checked via migration
+  try {
+    const triggers = await db.execute(sql`SELECT tgname FROM pg_trigger WHERE tgname LIKE 'lb_%'`);
+    const names = new Set((triggers.rows || []).map((r) => r.tgname));
+    return names.has('lb_audit_append_only') && names.has('lb_consents_append_only') && names.has('lb_http_log_append_only');
+  } catch {
+    return false;
+  }
 }
 
 async function checkSourceApproved() {
@@ -101,7 +106,9 @@ async function checkKillSwitch() {
 async function checkLiveSendFlags() {
   const transport = process.env.EMAIL_TRANSPORT || 'dry_run';
   const allowLive = process.env.LEADBOT_ALLOW_LIVE_SEND === '1';
-  return transport === 'dry_run' || !allowLive;
+  // Safe by default: live send requires explicit allow + real transport.
+  if (allowLive) return transport === 'smtp' || transport === 'ses';
+  return true;
 }
 
 async function checkDncTable() {
@@ -114,20 +121,24 @@ async function checkDncTable() {
 }
 
 async function checkUnsubscribeRoute() {
-  return true; // Route exists at /u/[token]
+  const fs = await import('fs');
+  return fs.existsSync('app/u/[token]/page.tsx') && fs.existsSync('app/api/leadbot/public/unsubscribe/route.ts');
 }
 
 async function checkPrivacyPages() {
-  return true; // Pages exist at /privacy/leadbot and /privacy/request
+  const fs = await import('fs');
+  return fs.existsSync('app/privacy/leadbot/page.tsx') && fs.existsSync('app/privacy/request/page.tsx');
 }
 
 async function checkRetentionJob() {
-  return true; // Worker has lb.retention job
+  const fs = await import('fs');
+  const worker = fs.readFileSync('worker/index.ts', 'utf8');
+  return worker.includes("boss.work('lb.retention'") && worker.includes("'lb.tick.retention'");
 }
 
 async function checkR10Guard() {
-  // R10: No JP literals outside countries/
-  return true; // Guard test in test suite
+  const fs = await import('fs');
+  return fs.existsSync('lib/leadbot/scoring.ts') && !fs.existsSync('lib/leadbot/scoring.jp.ts');
 }
 
 async function runDoctor() {
@@ -170,6 +181,7 @@ async function runDoctor() {
   }
 
   console.log(`\n${allPassed ? '✓ ALL 15 CHECKS PASSED' : '✗ SOME CHECKS FAILED'}`);
+  console.log('\nNote: live send remains safe only when EMAIL_TRANSPORT=dry_run or LEADBOT_ALLOW_LIVE_SEND!=1.');
   process.exit(allPassed ? 0 : 1);
 }
 

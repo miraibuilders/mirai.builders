@@ -92,6 +92,12 @@ async function main() {
     [GERMANY, deProfile],
     [UNITED_STATES, usProfile],
   ]) {
+    const legalReview = code === JAPAN ? {
+      countryCode: 'JP',
+      reviewedAt: new Date().toISOString(),
+      basis: 'JP B2B outreach with opt-out, published business contact context, and DNC enforcement',
+      notes: 'Keep EMAIL_TRANSPORT=dry_run and LEADBOT_ALLOW_LIVE_SEND=0 until legal/ops sign-off.',
+    } : {};
     await db.insert(lbCountryProfiles).values({
       countryCode: code,
       name: code === JAPAN ? 'Japan' : code === GERMANY ? 'Germany' : 'United States',
@@ -100,7 +106,7 @@ async function main() {
       timezone: code === JAPAN ? 'Asia/Tokyo' : code === GERMANY ? 'Europe/Berlin' : 'America/New_York',
       profile: profile,
       profileVersion: 1,
-      legalReview: {},
+      legalReview,
     }).onConflictDoNothing();
   }
   console.log('✓ Country profiles created');

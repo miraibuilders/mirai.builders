@@ -54,6 +54,10 @@
     {
       "path": "/api/cron/seo-ping",
       "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/cron/health-check",
+      "schedule": "*/10 * * * *"
     }
   ]
 }

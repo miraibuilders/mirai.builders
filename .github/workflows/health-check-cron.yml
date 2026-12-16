@@ -1,0 +1,20 @@
+name: Health Check Cron
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  process-health-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Trigger health-check queue processor
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          BASE_URL="${APP_URL:-https://mirai.builders}"
+          curl -fsS -H "Authorization: Bearer ${CRON_SECRET}" "${BASE_URL%/}/api/cron/health-check"

@@ -25,6 +25,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: absolute('/privacy/leadbot'), lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
     { url: absolute('/privacy/request'), lastModified: now, changeFrequency: 'monthly', priority: 0.5 },
     { url: absolute('/bot'), lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
+    { url: absolute('/health-check'), lastModified: now, changeFrequency: 'weekly', priority: 0.8 },
   ];
 
   const serviceRoutes: MetadataRoute.Sitemap = SERVICES.map((service) => ({

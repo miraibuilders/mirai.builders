@@ -29,6 +29,8 @@ const PUBLIC_PATH_PREFIXES = [
   '/optin/',
   '/privacy/leadbot',
   '/privacy/request',
+  '/health-check',
+  '/health-check/report/',
   '/api/leadbot/dnc',
   '/api/leadbot/privacy-requests',
   '/api/admin/access/redeem',

@@ -12,14 +12,17 @@ interface QueuedResponse {
   domain: string;
   email: string;
   checks: { id: string; ja: string; en: string }[];
+  reportToken?: string;
 }
 
 const DEFAULT_CHECKS = [
-  { id: 'ssl', ja: 'SSL / TLS 証明書と暗号強度', en: 'SSL / TLS & cipher configuration' },
-  { id: 'cms', ja: 'CMS・公開フレームワークのバージョン確認', en: 'Exposed CMS & framework versions' },
-  { id: 'speed', ja: '表示速度・Core Web Vitals 計測', en: 'Page speed & Core Web Vitals' },
-  { id: 'mobile', ja: 'スマートフォン表示・導線の確認', en: 'Mobile viewport & tap readiness' },
-  { id: 'admin', ja: '管理画面パスや不要な公開面の点検', en: 'Exposed admin paths & security headers' },
+  { id: 'tls', ja: 'SSL/TLS 証明書とHTTPS設定', en: 'SSL/TLS certificate & HTTPS' },
+  { id: 'headers', ja: 'セキュリティヘッダー（HSTS/CSP等）', en: 'Security headers (HSTS/CSP etc.)' },
+  { id: 'seo-meta', ja: 'SEOメタ情報（title/description/canonical）', en: 'SEO metadata (title/description/canonical)' },
+  { id: 'mobile', ja: 'モバイル対応・混在コンテンツ確認', en: 'Mobile readiness & mixed-content signals' },
+  { id: 'robots-sitemap', ja: 'robots.txt / sitemap.xml 確認', en: 'robots.txt / sitemap.xml check' },
+  { id: 'exposure', ja: '管理画面/機密パス露出チェック', en: 'Exposed admin/sensitive path check' },
+  { id: 'lighthouse', ja: 'Lighthouse（PageSpeed Insights）', en: 'Lighthouse (PageSpeed Insights)' },
 ];
 
 export function HealthCheckComposer({
@@ -120,6 +123,7 @@ export function HealthCheckComposer({
         domain: json.domain,
         email: json.email,
         checks: json.checks ?? DEFAULT_CHECKS,
+        reportToken: json.reportToken,
       });
     } catch {
       setServerError({
@@ -185,9 +189,14 @@ export function HealthCheckComposer({
                 }`}
               >
                 {locale === 'ja'
-                  ? `サイトに負荷をかけない公開情報点検を実施し、結果レポートを ${received.email} 宛にお送りします。`
-                  : `We never fabricate instant browser scores. Our passive scanner will inspect these five items and email your report to ${received.email}.`}
+                  ? `公開情報のみを使った非侵入型スキャン（SSL/ヘッダー/SEO/モバイル/公開パス/Lighthouse）を実行し、結果レポートを ${received.email} 宛にお送りします。`
+                  : `We run a passive, non-intrusive scan (TLS, headers, SEO, mobile signals, exposed paths, Lighthouse) and email your report to ${received.email}.`}
               </p>
+              {received.reportToken && (
+                <a href={`/health-check/report/${received.reportToken}`} className="mt-3 inline-flex text-xs font-medium text-[#7FA6FF] hover:text-[#F5F8FD] underline underline-offset-4">
+                  {locale === 'ja' ? 'レポートページを開く（準備中の場合は数秒後に更新）' : 'Open report page (refresh in a moment if still processing)'}
+                </a>
+              )}
             </LocaleSwap>
 
             <ul className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -208,8 +217,8 @@ export function HealthCheckComposer({
             <div className="mt-5 flex items-center justify-between gap-4 pt-4 border-t border-white/10">
               <span className="text-xs text-[#8FA3C4]">
                 {locale === 'ja'
-                  ? '通常1営業日以内に日本語でお届けします'
-                  : 'Delivered within 1 business day'}
+                  ? '自動レポートをメール送信します（通常数分以内）。追加の詳細確認は日本語で対応します。'
+                  : 'Automated report is emailed (usually within minutes). Human follow-up is available in Japanese/English.'}
               </span>
               <button
                 type="button"

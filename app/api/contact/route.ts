@@ -71,19 +71,16 @@ export async function POST(req: NextRequest) {
     const { name, company, email, phone, topics, message, preferredLanguage } =
       validation.data;
 
-    const smtpTransport = getSmtpTransport();
     const contactTo = process.env.CONTACT_TO || 'contact@mirai.builders';
-    const contactFrom = process.env.CONTACT_FROM || 'Mirai Builders <contact@mirai.builders>';
+    const contactFrom = process.env.CONTACT_FROM || process.env.AUTH_FROM || 'MIRAI Lab <contact@mirai.builders>';
+    const subject =
+      preferredLanguage === 'en'
+        ? `[MIRAI Lab] New inquiry from ${company || name} — Ticket ${ticketId}`
+        : `[MIRAI Lab] お問い合わせ — ${company || name} 様 — チケット ${ticketId}`;
 
-    if (smtpTransport) {
-      const subject =
-        preferredLanguage === 'en'
-          ? `[MIRAI Lab] New inquiry from ${company || name} — Ticket ${ticketId}`
-          : `[MIRAI Lab] お問い合わせ — ${company || name} 様 — チケット ${ticketId}`;
-
-      const bodyText =
-        preferredLanguage === 'en'
-          ? `New contact form submission
+    const bodyText =
+      preferredLanguage === 'en'
+        ? `New contact form submission
 Ticket: ${ticketId}
 Company: ${company || '(not provided)'}
 Name: ${name}
@@ -95,7 +92,7 @@ Preferred language: English
 Message:
 ${message}`
 
-          : `お問い合わせフォームより新しいお問い合わせを受け付けました
+        : `お問い合わせフォームより新しいお問い合わせを受け付けました
 チケット: ${ticketId}
 会社名: ${company || '(未記入)'}
 お名前: ${name}
@@ -107,6 +104,9 @@ ${message}`
 メッセージ:
 ${message}`;
 
+    const smtpTransport = getSmtpTransport();
+    const transportName = process.env.EMAIL_TRANSPORT || 'dry_run';
+    if (smtpTransport && transportName !== 'dry_run') {
       await smtpTransport.sendMail({
         from: contactFrom,
         to: contactTo,
@@ -114,6 +114,8 @@ ${message}`;
         text: bodyText,
         replyTo: email,
       });
+    } else {
+      console.info('[contact] dry run', { to: contactTo, subject, ticketId });
     }
 
     return NextResponse.json(

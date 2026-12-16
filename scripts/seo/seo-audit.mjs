@@ -9,7 +9,7 @@
 
 const baseUrl = (process.env.BASE_URL || process.env.SITE_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3101').replace(/\/$/, '');
 
-const pages = ['/', '/about', '/services', '/work', '/blog', '/contact', '/privacy', '/terms', '/bot', '/privacy/leadbot', '/privacy/request'];
+const pages = ['/', '/about', '/services', '/work', '/blog', '/contact', '/privacy', '/terms', '/bot', '/health-check', '/privacy/leadbot', '/privacy/request'];
 const files = ['/robots.txt', '/sitemap.xml', '/llms.txt', '/api/manifest'];
 
 function has(text, pattern) {
