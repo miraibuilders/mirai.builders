@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRateLimit, validateContactInput } from '@/lib/validation';
 import nodemailer from 'nodemailer';
+import { randomBytes } from 'node:crypto';
+import { db } from '@/db';
+import { contactRequests } from '@/db/schema/contact-request';
 
 const contactRateLimitStore = new Map<string, number[]>();
 
@@ -68,6 +71,7 @@ export async function POST(req: NextRequest) {
     }
 
     const ticketId = `MR-${Date.now().toString(36).toUpperCase()}`;
+    const requestId = `cr_${Date.now().toString(36)}_${randomBytes(4).toString('hex')}`;
     const { name, company, email, phone, topics, message, preferredLanguage } =
       validation.data;
 
@@ -103,6 +107,23 @@ ${message}`
 
 メッセージ:
 ${message}`;
+
+    try {
+      await db.insert(contactRequests).values({
+        id: requestId,
+        ticketId,
+        name,
+        company: company || '',
+        email,
+        phone: phone || '',
+        topics,
+        message,
+        preferredLanguage,
+        status: 'new',
+      });
+    } catch (dbErr) {
+      console.error('[contact] failed to persist contact request', { ticketId, err: String((dbErr as Error).message || dbErr) });
+    }
 
     const smtpTransport = getSmtpTransport();
     const transportName = process.env.EMAIL_TRANSPORT || 'dry_run';

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Check } from 'lucide-react';
@@ -18,11 +18,111 @@ import {
 import { canEnqueueScan } from '@/lib/admin/navigation';
 import type { ContactRequest } from '@/lib/admin/types';
 
+interface ApiContactRequest {
+  id: string;
+  ticketId: string;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+  topics: string[];
+  message: string;
+  preferredLanguage: 'ja' | 'en';
+  status: string;
+  promotedLeadId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function toContactRequest(row: ApiContactRequest): ContactRequest {
+  return {
+    id: row.id,
+    receivedAt: row.createdAt,
+    name: row.name,
+    company: row.company,
+    email: row.email,
+    phone: row.phone,
+    message: row.message,
+    promotedLeadId: row.promotedLeadId,
+  };
+}
+
 export default function ContactRequestsPage() {
   const router = useRouter();
-  const { user, state, promoteContactRequest } = useAdminStore();
+  const { user, createLead, pushToast } = useAdminStore();
   const allowed = canEnqueueScan(user?.role ?? 'admin');
+  const [items, setItems] = useState<ContactRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [inspectItem, setInspectItem] = useState<ContactRequest | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      if (!allowed) {
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await fetch('/api/admin/contact-requests', {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        const data = (await res.json()) as { items?: ApiContactRequest[]; error?: string };
+        if (!res.ok) throw new Error(data.error || 'Failed to load contact requests');
+        setItems((data.items || []).map(toContactRequest));
+        setLoadError('');
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          setLoadError(e instanceof Error ? e.message : 'Failed to load contact requests');
+        }
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    })();
+    return () => controller.abort();
+  }, [allowed]);
+
+  const promote = useCallback(
+    async (request: ContactRequest) => {
+      const emailDomain = request.email.split('@')[1] || '';
+      const lead = createLead({
+        company: request.company,
+        websiteUrl: emailDomain ? `https://${emailDomain}` : '',
+        segment: 'professional_office',
+        stage: 'new',
+        pain: 'legacy_system',
+        reachability: 'web_form',
+        sizeProxy: '',
+        nextStep: 'Reply to inquiry and schedule discovery call',
+        nextDate: new Date().toISOString().slice(0, 10),
+        contactName: request.name,
+        contactEmail: request.email,
+        contactPhone: request.phone,
+        note: request.message,
+      });
+
+      try {
+        const res = await fetch('/api/admin/contact-requests', {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ id: request.id, promotedLeadId: lead.id }),
+        });
+        if (!res.ok) throw new Error('Failed to update contact request');
+        const data = (await res.json()) as { item?: ApiContactRequest };
+        if (data.item) {
+          const updated = toContactRequest(data.item);
+          setItems((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
+        }
+        setInspectItem(null);
+        router.push(`/leads/${lead.id}`);
+      } catch (e) {
+        pushToast('error', e instanceof Error ? e.message : 'Failed to update contact request');
+      }
+    },
+    [createLead, pushToast, router]
+  );
 
   const columns: DataTableColumn<ContactRequest>[] = useMemo(
     () => [
@@ -51,7 +151,6 @@ export default function ContactRequestsPage() {
       {
         key: 'email',
         header: 'Email',
-        sortValue: (r) => r.email,
         render: (r) => <span className="text-xs text-[#3B4E6E]">{r.email}</span>,
       },
       {
@@ -102,20 +201,13 @@ export default function ContactRequestsPage() {
               Promoted
             </Badge>
           ) : (
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => {
-                const lead = promoteContactRequest(r.id);
-                if (lead) router.push(`/leads/${lead.id}`);
-              }}
-            >
+            <Button size="sm" variant="primary" onClick={() => void promote(r)}>
               Promote to lead
             </Button>
           ),
       },
     ],
-    [promoteContactRequest, router]
+    [promote]
   );
 
   return (
@@ -135,24 +227,35 @@ export default function ContactRequestsPage() {
           You do not have permission to view or promote contact requests.
         </Banner>
       ) : (
-        <DataTable
-          caption="Incoming contact requests"
-          rows={state.contactRequests}
-          columns={columns}
-          rowAttrName="data-contact-request-id"
-          searchLabel="Search contact requests"
-          searchPlaceholder="Search name, company, email, message..."
-          searchMatch={(r, q) =>
-            r.name.toLowerCase().includes(q) ||
-            r.company.toLowerCase().includes(q) ||
-            r.email.toLowerCase().includes(q) ||
-            r.message.toLowerCase().includes(q)
-          }
-          defaultSortKey="receivedAt"
-          defaultSortDir="desc"
-          emptyTitle="No contact requests"
-          emptyDescription="New inquiries submitted from the public contact form will appear here."
-        />
+        <>
+          {loadError && (
+            <Banner tone="danger" title="Failed to load contact requests">
+              {loadError}
+            </Banner>
+          )}
+          <DataTable
+            caption="Incoming contact requests"
+            rows={items}
+            columns={columns}
+            rowAttrName="data-contact-request-id"
+            searchLabel="Search contact requests"
+            searchPlaceholder="Search name, company, email, message..."
+            searchMatch={(r, q) =>
+              r.name.toLowerCase().includes(q) ||
+              r.company.toLowerCase().includes(q) ||
+              r.email.toLowerCase().includes(q) ||
+              r.message.toLowerCase().includes(q)
+            }
+            defaultSortKey="receivedAt"
+            defaultSortDir="desc"
+            emptyTitle={loading ? 'Loading contact requests' : 'No contact requests'}
+            emptyDescription={
+              loading
+                ? 'Loading stored inquiries...'
+                : 'New inquiries submitted from the public contact form will appear here.'
+            }
+          />
+        </>
       )}
 
       <Modal
@@ -166,14 +269,7 @@ export default function ContactRequestsPage() {
               Close
             </Button>
             {inspectItem && !inspectItem.promotedLeadId && (
-              <Button
-                variant="primary"
-                onClick={() => {
-                  const lead = promoteContactRequest(inspectItem.id);
-                  setInspectItem(null);
-                  if (lead) router.push(`/leads/${lead.id}`);
-                }}
-              >
+              <Button variant="primary" onClick={() => void promote(inspectItem)}>
                 Promote to lead
               </Button>
             )}

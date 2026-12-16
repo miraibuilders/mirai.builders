@@ -647,7 +647,7 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
   const resetDemoData = useCallback(() => {
     const fresh = createInitialAdminState();
     setState(fresh);
-    pushToast('info', 'Demo workspace reset');
+    pushToast('info', 'Workspace reset');
   }, [pushToast]);
 
   return (

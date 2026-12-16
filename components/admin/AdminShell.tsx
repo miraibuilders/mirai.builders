@@ -493,7 +493,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                       className="flex items-center gap-2 w-full rounded-lg px-2.5 py-2 text-xs font-medium text-[#3B4E6E] hover:bg-[#F1F5FC] hover:text-[#0A1530] cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Reset demo data</span>
+                      <span>Reset workspace</span>
                     </button>
                     <button
                       type="button"

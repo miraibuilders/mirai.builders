@@ -6,7 +6,6 @@ import {
   Download,
   Lock,
   Plus,
-  RotateCcw,
   Save,
   ShieldBan,
   ShieldCheck,
@@ -48,7 +47,6 @@ export default function LeadBotSettingsPage() {
     addDncHash,
     removeDncHash,
     updatePrivacyRequestStatus,
-    resetLeadBotData,
   } = useLeadBotStore();
 
   const admin = isAdminLeadBot(user?.role);
@@ -148,12 +146,6 @@ export default function LeadBotSettingsPage() {
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <CountrySelector />
-            {admin && (
-              <Button size="sm" variant="ghost" onClick={resetLeadBotData}>
-                <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Reset Lead Bot demo</span>
-              </Button>
-            )}
           </div>
         }
       />
