@@ -31,7 +31,7 @@ export async function POST(req: NextRequest) {
       userAgent: req.headers.get('user-agent'),
     });
 
-    const report = await runAndDeliverHealthCheck(row.id);
+    const report = await runAndDeliverHealthCheck(row.id, { sendReportEmail: false, notifyInternal: false });
     if (!report) return NextResponse.json({ error: 'Scan failed' }, { status: 500 });
     return NextResponse.json({
       ok: true,

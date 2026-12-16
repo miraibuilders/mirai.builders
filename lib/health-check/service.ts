@@ -74,7 +74,9 @@ async function notifyInternal(report: HealthCheckReport) {
   try { await sendTransactionalEmail({ to, subject, text }); } catch (e) { console.warn('[health-check] internal notify failed', e); }
 }
 
-export async function runAndDeliverHealthCheck(requestId: string): Promise<HealthCheckReport | null> {
+export async function runAndDeliverHealthCheck(requestId: string, opts?: { sendReportEmail?: boolean; notifyInternal?: boolean }): Promise<HealthCheckReport | null> {
+  const sendReportEmail = opts?.sendReportEmail ?? true;
+  const notifyInternalEnabled = opts?.notifyInternal ?? true;
   const rows = await db.select().from(healthCheckRequests).where(eq(healthCheckRequests.id, requestId)).limit(1);
   const req = rows[0];
   if (!req) return null;
@@ -126,7 +128,7 @@ export async function runAndDeliverHealthCheck(requestId: string): Promise<Healt
 
     let emailStatus = req.emailStatus;
     let emailSentAt = req.emailSentAt;
-    if (req.emailStatus !== 'sent') {
+    if (sendReportEmail && req.emailStatus !== 'sent') {
       try {
         const mail = await sendTransactionalEmail({
           to: req.email,
@@ -141,11 +143,14 @@ export async function runAndDeliverHealthCheck(requestId: string): Promise<Healt
         emailStatus = `error:${String((mailErr as Error).message || mailErr).slice(0, 120)}`;
       }
       await db.update(healthCheckRequests).set({ emailStatus, emailSentAt, updatedAt: new Date() }).where(eq(healthCheckRequests.id, requestId));
+    } else if (!sendReportEmail && req.emailStatus === 'pending') {
+      emailStatus = 'skipped_admin';
+      await db.update(healthCheckRequests).set({ emailStatus, updatedAt: new Date() }).where(eq(healthCheckRequests.id, requestId));
     }
 
     const finalRows = await db.select().from(healthCheckRequests).where(eq(healthCheckRequests.id, requestId)).limit(1);
     const finalReport = finalRows[0] ? toReport(finalRows[0]) : base;
-    await notifyInternal(finalReport);
+    if (notifyInternalEnabled) await notifyInternal(finalReport);
     return finalReport;
   } catch (e) {
     await db.update(healthCheckRequests).set({ status: 'failed', error: String((e as Error).message || e).slice(0, 500), updatedAt: new Date() }).where(eq(healthCheckRequests.id, requestId));
