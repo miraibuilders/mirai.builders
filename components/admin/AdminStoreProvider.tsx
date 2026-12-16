@@ -312,51 +312,89 @@ export function AdminStoreProvider({ children }: { children: React.ReactNode }) 
     (id: string, kind: 'quick_check' | 'detail_brief') => {
       const target = state.leads.find((l) => l.id === id);
       if (!target) return;
+      if (!target.websiteUrl) {
+        pushToast('error', 'Add a website URL before running a health check.');
+        return;
+      }
       const scanId = `scn-${Date.now().toString(36)}`;
       const stamp = nowJstStamp();
+      const started = Date.now();
       setState((prev) => ({
         ...prev,
-        leads: prev.leads.map((l) =>
-          l.id === id ? { ...l, scanStatus: 'queued' } : l
-        ),
-        scans: [
-          {
-            id: scanId,
-            leadId: id,
-            company: target.company,
-            kind,
-            status: 'queued',
-            createdAt: stamp,
-            durationMs: 0,
-          },
-          ...prev.scans,
-        ],
+        leads: prev.leads.map((l) => (l.id === id ? { ...l, scanStatus: 'queued' } : l)),
+        scans: [{ id: scanId, leadId: id, company: target.company, kind, status: 'queued', createdAt: stamp, durationMs: 0 }, ...prev.scans],
       }));
-      pushToast('info', kind === 'detail_brief' ? 'Detail scan queued' : 'Scan queued');
+      pushToast('info', kind === 'detail_brief' ? 'Running detailed health check...' : 'Running health check...');
 
-      window.setTimeout(() => {
-        setState((prev) => ({
-          ...prev,
-          leads: prev.leads.map((l) =>
-            l.id === id
-              ? {
-                  ...l,
-                  scanStatus: 'completed',
-                  lastScannedAt: nowJstStamp(),
-                  scanSummary:
-                    kind === 'detail_brief'
-                      ? 'Grade B · TLS 1.3 valid, CSP header recommended, mobile payload audit complete.'
-                      : 'Grade B · Passive TLS & header inspection finished cleanly.',
-                  detailBrief: `# Internal detail brief — ${l.company}\n\n## Updated ${nowJstStamp()}\n- Domain: ${l.websiteUrl || 'Not set'}\n- Transport: TLS 1.3 verified\n- Security headers: Recommend adding strict HSTS and CSP report-only\n- Next recommended step: ${l.nextStep || 'Share free PDF health check report'}`,
-                }
-              : l
-          ),
-          scans: prev.scans.map((s) =>
-            s.id === scanId ? { ...s, status: 'completed', durationMs: kind === 'detail_brief' ? 3640 : 1490 } : s
-          ),
-        }));
-        pushToast('success', `Scan completed for ${target.company}`);
-      }, 1400);
+      void (async () => {
+        try {
+          const res = await fetch('/api/admin/health-check', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: target.websiteUrl, locale: 'ja' }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data?.ok || !data?.report) {
+            throw new Error(data?.error || `Scan failed (${res.status})`);
+          }
+          const report = data.report as any;
+          const durationMs = Date.now() - started;
+          const summary = `Grade ${report.overallGrade || '-'} · score ${report.summary?.score ?? '-'} / 100 · ${report.referenceId}`;
+          const checks = Array.isArray(report.checks) ? report.checks : [];
+          const failed = checks.filter((c: any) => c.status === 'fail').map((c: any) => c.label?.en || c.id);
+          const warned = checks.filter((c: any) => c.status === 'warn').map((c: any) => c.label?.en || c.id);
+          const detailBrief = [
+            `# Internal health-check brief — ${target.company}`,
+            '',
+            `- Domain: ${report.domain || target.websiteUrl}`,
+            `- URL: ${report.normalizedUrl || target.websiteUrl}`,
+            `- Reference: ${report.referenceId}`,
+            `- Overall: ${report.overallGrade || '-'} (${report.summary?.score ?? '-'}/100)`,
+            `- Completed: ${nowJstStamp()}`,
+            `- Report: ${report.reportUrl}`,
+            '',
+            '## Summary',
+            report.summary?.ja || report.summary?.en || '',
+            '',
+            '## Needs attention',
+            ...(failed.length ? failed.map((x: string) => `- FAIL: ${x}`) : ['- No failing checks']),
+            ...(warned.length ? warned.map((x: string) => `- WARN: ${x}`) : []),
+            '',
+            '## Checks',
+            ...checks.map((c: any) => `- [${String(c.status || '').toUpperCase()}] ${c.label?.ja || c.label?.en || c.id}: ${c.summary?.ja || c.summary?.en || ''}`),
+            '',
+            '## Lighthouse',
+            report.lighthouse?.error
+              ? `- Unavailable: ${report.lighthouse.error}`
+              : `- Performance ${report.lighthouse?.performance ?? '-'} / Accessibility ${report.lighthouse?.accessibility ?? '-'} / Best Practices ${report.lighthouse?.bestPractices ?? '-'} / SEO ${report.lighthouse?.seo ?? '-'}${report.lighthouse?.lcp ? ` / LCP ${report.lighthouse.lcp}` : ''}${report.lighthouse?.tbt ? ` / TBT ${report.lighthouse.tbt}` : ''}${report.lighthouse?.cls ? ` / CLS ${report.lighthouse.cls}` : ''}`,
+          ].join('\n');
+
+          setState((prev) => ({
+            ...prev,
+            leads: prev.leads.map((l) =>
+              l.id === id
+                ? {
+                    ...l,
+                    scanStatus: 'completed',
+                    lastScannedAt: nowJstStamp(),
+                    scanSummary: summary,
+                    detailBrief: kind === 'detail_brief' ? detailBrief : `${summary}\nReport: ${report.reportUrl}`,
+                  }
+                : l
+            ),
+            scans: prev.scans.map((s) => (s.id === scanId ? { ...s, status: 'completed', durationMs } : s)),
+          }));
+          pushToast('success', `Health check completed for ${target.company} (${report.overallGrade || '-'})`);
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Scan failed';
+          setState((prev) => ({
+            ...prev,
+            leads: prev.leads.map((l) => (l.id === id ? { ...l, scanStatus: 'failed' } : l)),
+            scans: prev.scans.map((s) => (s.id === scanId ? { ...s, status: 'failed', durationMs: Date.now() - started } : s)),
+          }));
+          pushToast('error', message);
+        }
+      })();
     },
     [pushToast, state.leads]
   );

@@ -1,10 +1,14 @@
 import tls from 'node:tls';
 import dns from 'node:dns/promises';
+import net from 'node:net';
 import { performance } from 'node:perf_hooks';
 import type { CheckResult, LighthouseSummary } from './types';
+import { assertPublicHostname } from './ssrf';
 
 const USER_AGENT = process.env.LEADBOT_USER_AGENT || 'MIRAILabHealthCheck/1.0 (+https://mirai.builders/bot; contact: contact@mirai.builders)';
 const TIMEOUT_MS = 12000;
+const MAX_HTML_BYTES = 1024 * 1024; // 1MB
+const MAX_TEXT_BYTES = 256 * 1024;
 
 export function gradeFromScore(score: number): string {
   if (score >= 90) return 'A';
@@ -14,35 +18,105 @@ export function gradeFromScore(score: number): string {
   return 'F';
 }
 
-async function fetchText(url: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  const started = performance.now();
-  try {
-    const res = await fetch(url, {
-      ...init,
-      redirect: 'follow',
-      signal: controller.signal,
-      headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', ...(init.headers || {}) },
-    });
-    const ms = Math.round(performance.now() - started);
-    const body = await res.text().catch(() => '');
-    return { res, ms, body };
-  } finally {
-    clearTimeout(timer);
+async function readTextLimited(res: Response, maxBytes: number): Promise<string> {
+  const body = res.body;
+  if (!body) return '';
+  const reader = (body as any).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (value) {
+      total += value.byteLength;
+      if (total > maxBytes) {
+        chunks.push(value.slice(0, Math.max(0, maxBytes - (total - value.byteLength))));
+        try { await reader.cancel(); } catch {}
+        break;
+      }
+      chunks.push(value);
+    }
   }
+  return new TextDecoder('utf-8', { fatal: false }).decode(Buffer.concat(chunks.map((c) => Buffer.from(c))));
+}
+
+function isPrivateIp(ip: string): boolean {
+  if (net.isIP(ip) === 4) {
+    const [a, b] = ip.split('.').map(Number);
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (net.isIP(ip) === 6) {
+    const n = ip.toLowerCase();
+    if (n === '::1' || n === '::') return true;
+    if (n.startsWith('fc') || n.startsWith('fd')) return true;
+    if (n.startsWith('fe8') || n.startsWith('fe9') || n.startsWith('fea') || n.startsWith('feb')) return true;
+    if (n.startsWith('::ffff:')) return isPrivateIp(n.replace('::ffff:', ''));
+    return false;
+  }
+  return true;
+}
+
+async function assertSafeUrl(target: string): Promise<URL> {
+  const url = new URL(target);
+  if (!['http:', 'https:'].includes(url.protocol)) throw new Error('invalid_protocol');
+  const host = url.hostname.toLowerCase();
+  if (net.isIP(host)) {
+    if (isPrivateIp(host)) throw new Error('private_ip');
+    return url;
+  }
+  await assertPublicHostname(host);
+  // Also resolve and block private DNS results.
+  const records = await dns.lookup(host, { all: true, verbatim: true }).catch(() => []);
+  for (const r of records) if (isPrivateIp(r.address)) throw new Error('private_ip');
+  return url;
+}
+
+async function safeFetch(url: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS, maxBytes = MAX_TEXT_BYTES, maxRedirects = 5) {
+  let current = await assertSafeUrl(url);
+  let res: Response | null = null;
+  const started = performance.now();
+  for (let i = 0; i <= maxRedirects; i++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      res = await fetch(current.toString(), {
+        ...init,
+        redirect: 'manual',
+        signal: controller.signal,
+        headers: { 'User-Agent': USER_AGENT, Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', ...(init.headers || {}) },
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const loc = res.headers.get('location');
+      if (!loc) break;
+      const next = new URL(loc, current);
+      current = await assertSafeUrl(next.toString());
+      if (res.status === 303) init = { ...init, method: 'GET', body: undefined };
+      continue;
+    }
+    break;
+  }
+  if (!res) throw new Error('no_response');
+  const ms = Math.round(performance.now() - started);
+  const body = await readTextLimited(res, maxBytes);
+  return { res, ms, body, finalUrl: current.toString() };
 }
 
 async function fetchHead(url: string, timeoutMs = 8000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: controller.signal, headers: { 'User-Agent': USER_AGENT } });
-    return { status: res.status, ok: res.ok, url: res.url };
+    const { res, finalUrl } = await safeFetch(url, { method: 'HEAD' }, timeoutMs, 1024, 3);
+    return { status: res.status, ok: res.ok, url: finalUrl };
   } catch (e) {
     return { status: 0, ok: false, url, error: String((e as Error).message || e) };
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -107,7 +181,6 @@ function checkHeaders(headers: Headers, finalUrl: string): CheckResult {
 }
 
 function checkHtml(html: string, finalUrl: string): CheckResult[] {
-  const lower = html.toLowerCase();
   const title = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]?.replace(/\s+/g, ' ').trim() || '';
   const metaDesc = html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']*)["']/i)?.[1]
     || html.match(/<meta[^>]+content=["']([^"']*)["'][^>]+name=["']description["']/i)?.[1] || '';
@@ -172,7 +245,7 @@ async function checkSecurityTxt(origin: string): Promise<CheckResult> {
   const urls = [`${origin}/.well-known/security.txt`, `${origin}/security.txt`];
   for (const url of urls) {
     try {
-      const { res, body } = await fetchText(url, {}, 6000);
+      const { res, body } = await safeFetch(url, {}, 6000, 64 * 1024, 2);
       const looks = res.ok && /contact|expires|encryption|policy/i.test(body);
       if (looks) return { id: 'security-txt', label: { ja: 'security.txt', en: 'security.txt' }, status: 'pass', score: 100, summary: { ja: 'security.txt を確認しました', en: 'security.txt found' }, details: url };
     } catch {}
@@ -186,7 +259,7 @@ async function checkRobotsAndSitemap(origin: string): Promise<CheckResult> {
   let robotsOk = false;
   let robotsNote = '';
   try {
-    const { res, body } = await fetchText(robotsUrl, {}, 8000);
+    const { res, body } = await safeFetch(robotsUrl, {}, 8000, 128 * 1024, 2);
     robotsOk = res.ok;
     robotsNote = `robots=${res.status}`;
     for (const line of body.split(/\r?\n/)) {
@@ -201,7 +274,7 @@ async function checkRobotsAndSitemap(origin: string): Promise<CheckResult> {
   let sitemapDetail = '';
   for (const u of candidates) {
     try {
-      const { res, body } = await fetchText(u, {}, 8000);
+      const { res, body } = await safeFetch(u, {}, 8000, 256 * 1024, 2);
       const looksXml = /<urlset|<sitemapindex/i.test(body);
       if (res.ok && looksXml) { sitemapOk = true; sitemapDetail = `sitemap=${u} (${res.status})`; break; }
       sitemapDetail = `sitemap_checked=${u} (${res.status})`;
@@ -254,10 +327,7 @@ async function checkDns(domain: string): Promise<CheckResult> {
       label: { ja: 'DNS / 到達性', en: 'DNS / reachability' },
       status: aCount + aaaaCount > 0 ? 'pass' : 'fail',
       score: aCount + aaaaCount > 0 ? 100 : 0,
-      summary: {
-        ja: `A=${aCount} AAAA=${aaaaCount}`,
-        en: `A=${aCount} AAAA=${aaaaCount}`,
-      },
+      summary: { ja: `A=${aCount} AAAA=${aaaaCount}`, en: `A=${aCount} AAAA=${aaaaCount}` },
       details: `A=${a.status === 'fulfilled' ? a.value.join(',') : a.reason}; AAAA=${aaaa.status === 'fulfilled' ? aaaa.value.join(',') : aaaa.reason}`,
     };
   } catch (e) {
@@ -312,8 +382,8 @@ export async function runPassiveHealthCheck(normalizedUrl: string, domain: strin
   let html = '';
   let loadMs = 0;
   try {
-    const page = await fetchText(normalizedUrl, {}, 15000);
-    finalUrl = page.res.url || normalizedUrl;
+    const page = await safeFetch(normalizedUrl, {}, 15000, MAX_HTML_BYTES, 5);
+    finalUrl = page.finalUrl || normalizedUrl;
     headers = page.res.headers;
     html = page.body;
     loadMs = page.ms;
@@ -322,10 +392,7 @@ export async function runPassiveHealthCheck(normalizedUrl: string, domain: strin
       label: { ja: '到達性 / 応答', en: 'Availability / response' },
       status: page.res.ok ? (loadMs < 2500 ? 'pass' : 'warn') : 'fail',
       score: page.res.ok ? (loadMs < 1500 ? 100 : loadMs < 2500 ? 80 : loadMs < 4000 ? 60 : 40) : 0,
-      summary: {
-        ja: `HTTP ${page.res.status} / ${loadMs}ms`,
-        en: `HTTP ${page.res.status} / ${loadMs}ms`,
-      },
+      summary: { ja: `HTTP ${page.res.status} / ${loadMs}ms`, en: `HTTP ${page.res.status} / ${loadMs}ms` },
       details: `final_url=${finalUrl}; bytes=${Buffer.byteLength(html, 'utf8')}`,
     });
   } catch (e) {
@@ -359,22 +426,21 @@ export async function runPassiveHealthCheck(normalizedUrl: string, domain: strin
     checks.push({
       id: 'lighthouse',
       label: { ja: 'Lighthouse（PageSpeed Insights）', en: 'Lighthouse (PageSpeed Insights)' },
-      status: 'info', score: 50,
-      summary: { ja: 'Lighthouse取得は今回スキップ/失敗しました（再実行で取得可能）', en: 'Lighthouse fetch skipped/failed this run (can be retried)' },
+      status: 'info', score: undefined,
+      summary: { ja: 'Lighthouseは今回は取得できませんでした（参考値）', en: 'Lighthouse was unavailable this run (non-blocking)' },
       details: lighthouse.error || 'no data',
     });
   }
 
   const scored = checks.filter((c) => typeof c.score === 'number');
-  const avg = Math.round(scored.reduce((s, c) => s + (c.score || 0), 0) / Math.max(1, scored.length));
+  const avg = scored.length ? Math.round(scored.reduce((s, c) => s + (c.score || 0), 0) / scored.length) : 0;
   const overallGrade = gradeFromScore(avg);
   const fails = checks.filter((c) => c.status === 'fail').length;
   const warns = checks.filter((c) => c.status === 'warn').length;
   const summary = {
     score: avg,
-    ja: `総合 ${overallGrade}（${avg}/100）。要対応 ${fails} 件、注意 ${warns} 件。`,
-    en: `Overall ${overallGrade} (${avg}/100). ${fails} failing, ${warns} warning checks.`,
+    ja: `総合スコア ${avg}/100（${overallGrade}）。fail ${fails}件 / warn ${warns}件。公開情報ベースの非侵入チェックです。`,
+    en: `Overall score ${avg}/100 (${overallGrade}). ${fails} failing and ${warns} warning checks. Passive public-signal scan only.`,
   };
-
   return { checks, lighthouse, overallGrade, summary };
 }
